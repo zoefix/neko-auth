@@ -68,6 +68,7 @@ pub enum KdfParamProblem {
     TimeOutOfRange,
     LanesOutOfRange,
     MemoryTooSmall,
+    TooMuchWork,
     RejectedByArgon2,
 }
 
@@ -78,6 +79,7 @@ impl core::fmt::Display for KdfParamProblem {
             KdfParamProblem::TimeOutOfRange => crate::i18n::err_kdf_t_cost(),
             KdfParamProblem::LanesOutOfRange => crate::i18n::err_kdf_p_cost(),
             KdfParamProblem::MemoryTooSmall => crate::i18n::err_kdf_m_too_small(),
+            KdfParamProblem::TooMuchWork => crate::i18n::err_kdf_too_much_work(),
             KdfParamProblem::RejectedByArgon2 => crate::i18n::err_kdf_rejected(),
         })
     }
@@ -200,6 +202,9 @@ pub struct KdfParams {
 const MAX_M_COST_KIB: u32 = 2 * 1024 * 1024; // 2 GiB
 const MAX_T_COST: u32 = 16;
 const MAX_P_COST: u32 = 16;
+/// Each of them at its most would still take minutes, which nothing could
+/// interrupt. Twice the work of the strongest profile.
+const MAX_WORK_KIB: u64 = 8 * 1024 * 1024;
 
 impl KdfParams {
     /// Fast, for low-memory machines. 64 MiB.
@@ -230,6 +235,9 @@ impl KdfParams {
         }
         if p_cost == 0 || p_cost > MAX_P_COST {
             return Err(CryptoError::KdfParams(KdfParamProblem::LanesOutOfRange));
+        }
+        if u64::from(m_cost) * u64::from(t_cost) > MAX_WORK_KIB {
+            return Err(CryptoError::KdfParams(KdfParamProblem::TooMuchWork));
         }
         // Argon2 itself requires at least 8 blocks per lane.
         if m_cost < 8 * p_cost {
@@ -326,6 +334,14 @@ impl Credentials {
     /// The normalised email, for display at a confirmation prompt.
     pub fn email(&self) -> &str {
         &self.email
+    }
+
+    /// The same, with a new email, a new password, or both.
+    pub fn changed(&self, email: Option<&str>, password: Option<SecretString>) -> Self {
+        Credentials::new(
+            email.unwrap_or(&self.email),
+            password.unwrap_or_else(|| self.password.clone()),
+        )
     }
 
     /// The pair rendered as one string, for the standalone backup format.
@@ -817,6 +833,13 @@ mod tests {
         assert!(KdfParams::new(64 * 1024, 3, 0).is_err());
         assert!(KdfParams::new(64 * 1024, 3, 99).is_err());
         assert!(KdfParams::new(8, 3, 4).is_err());
+        // Neither is out of range on its own.
+        assert!(KdfParams::new(2 * 1024 * 1024, 16, 4).is_err());
+        for name in ["interactive", "moderate", "paranoid"] {
+            let profile = KdfParams::by_name(name).unwrap();
+            let same = KdfParams::new(profile.m_cost, profile.t_cost, profile.p_cost);
+            assert_eq!(same.unwrap(), profile);
+        }
     }
 
     #[test]

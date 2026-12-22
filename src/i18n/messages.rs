@@ -92,11 +92,11 @@ messages! {
         zh_hant: "請設定主密碼：",
         ja: "マスターパスワードを設定してください: ";
 
-    fn init_confirm_password() =>
-        en: "Confirm master password: ",
-        zh_hans: "请再次输入主密码：",
-        zh_hant: "請再次輸入主密碼：",
-        ja: "マスターパスワードをもう一度入力してください: ";
+    fn prompt_password_again() =>
+        en: "The same password again: ",
+        zh_hans: "请再次输入同一个密码：",
+        zh_hant: "請再次輸入同一個密碼：",
+        ja: "同じパスワードをもう一度入力してください: ";
 
     fn init_done() =>
         en: "vault created",
@@ -111,10 +111,10 @@ messages! {
         ja: "{path} にはすでに保管庫があります";
 
     fn password_too_short(minimum: usize) =>
-        en: "the master password must be at least {minimum} characters",
-        zh_hans: "主密码至少需要 {minimum} 个字符",
-        zh_hant: "主密碼至少需要 {minimum} 個字元",
-        ja: "マスターパスワードは {minimum} 文字以上にしてください";
+        en: "the password must be at least {minimum} characters",
+        zh_hans: "密码至少需要 {minimum} 个字符",
+        zh_hant: "密碼至少需要 {minimum} 個字元",
+        ja: "パスワードは {minimum} 文字以上にしてください";
 
     fn password_mismatch() =>
         en: "the two entries did not match",
@@ -130,14 +130,11 @@ messages! {
         zh_hant: "主密碼：",
         ja: "マスターパスワード: ";
 
-
-
     fn prompt_backup_password() =>
         en: "Backup password: ",
         zh_hans: "备份密码：",
         zh_hant: "備份密碼：",
         ja: "バックアップのパスワード: ";
-
 
     fn try_again() =>
         en: "Try again?",
@@ -157,12 +154,6 @@ messages! {
         zh_hant: "保險庫已鎖定",
         ja: "保管庫はロックされています";
 
-    fn keys_erased() =>
-        en: "keys erased from memory",
-        zh_hans: "密钥已从内存中擦除",
-        zh_hant: "金鑰已從記憶體中抹除",
-        ja: "鍵をメモリから消去しました";
-
     fn locked_goodbye() =>
         en: "locked.",
         zh_hans: "已锁定。",
@@ -172,22 +163,16 @@ messages! {
     // -- listing and codes -------------------------------------------------
 
     fn column_issuer() =>
-        en: "ISSUER",
-        zh_hans: "发行方",
-        zh_hant: "發行方",
-        ja: "発行元";
+        en: "SERVICE",
+        zh_hans: "服务",
+        zh_hant: "服務",
+        ja: "サービス";
 
     fn column_account() =>
         en: "ACCOUNT",
         zh_hans: "账号",
         zh_hant: "帳號",
         ja: "アカウント";
-
-    fn column_type() =>
-        en: "TYPE",
-        zh_hans: "类型",
-        zh_hant: "類型",
-        ja: "種類";
 
     fn column_code() =>
         en: "CODE",
@@ -214,10 +199,11 @@ messages! {
         ja: "設定";
 
     fn no_accounts_yet() =>
-        en: "no accounts yet. Use `add` or `import` to get started.",
-        zh_hans: "还没有任何账号。用 `add` 或 `import` 开始。",
-        zh_hant: "還沒有任何帳號。用 `add` 或 `import` 開始。",
-        ja: "アカウントがまだありません。`add` または `import` で追加してください。";
+        en: "no accounts yet. Use `neko-auth add` or `neko-auth import` to get started.",
+        zh_hans: "还没有任何账号。用 `neko-auth add` 或 `neko-auth import` 开始。",
+        zh_hant: "還沒有任何帳號。用 `neko-auth add` 或 `neko-auth import` 開始。",
+        ja: "アカウントがまだありません。`neko-auth add` か `neko-auth import` で\
+             追加してください。";
 
     fn no_accounts_match() =>
         en: "no accounts match.",
@@ -264,46 +250,47 @@ messages! {
     // -- account details ---------------------------------------------------
 
     fn field_issuer() =>
-        en: "issuer",
-        zh_hans: "发行方",
-        zh_hant: "發行方",
-        ja: "発行元";
+        en: "Service",
+        zh_hans: "服务",
+        zh_hant: "服務",
+        ja: "サービス";
 
     fn field_account() =>
-        en: "account",
+        en: "Account",
         zh_hans: "账号",
         zh_hant: "帳號",
         ja: "アカウント";
 
     fn field_type() =>
-        en: "type",
+        en: "Type",
         zh_hans: "类型",
         zh_hant: "類型",
         ja: "種類";
 
     fn field_created() =>
-        en: "created",
+        en: "Created",
         zh_hans: "创建于",
         zh_hant: "建立於",
         ja: "作成日時";
 
     fn field_updated() =>
-        en: "updated",
+        en: "Updated",
         zh_hans: "更新于",
         zh_hant: "更新於",
         ja: "更新日時";
 
     fn field_notes() =>
-        en: "notes",
+        en: "Notes",
         zh_hans: "备注",
         zh_hant: "備註",
         ja: "メモ";
 
     fn secret_not_shown() =>
-        en: "the shared secret is not shown here; use `reveal` if you need it.",
-        zh_hans: "这里不显示密钥；确实需要的话用 `reveal`。",
-        zh_hant: "這裡不顯示金鑰；確實需要的話用 `reveal`。",
-        ja: "共有シークレットはここには表示されません。必要なら `reveal` を使ってください。";
+        en: "the shared secret is not shown here; use `neko-auth reveal` if you need it.",
+        zh_hans: "这里不显示密钥；确实需要的话用 `neko-auth reveal`。",
+        zh_hant: "這裡不顯示金鑰；確實需要的話用 `neko-auth reveal`。",
+        ja: "共有シークレットはここには表示されません。必要なら `neko-auth reveal` を\
+             使ってください。";
 }
 
 messages! {
@@ -328,10 +315,10 @@ messages! {
         ja: "otpauth:// URI (非表示): ";
 
     fn prompt_issuer_example() =>
-        en: "Issuer (e.g. GitHub): ",
-        zh_hans: "发行方（例如 GitHub）：",
-        zh_hant: "發行方（例如 GitHub）：",
-        ja: "発行元 (例: GitHub): ";
+        en: "Service (e.g. GitHub): ",
+        zh_hans: "服务（例如 GitHub）：",
+        zh_hant: "服務（例如 GitHub）：",
+        ja: "サービス (例: GitHub): ";
 
     fn prompt_account_example() =>
         en: "Account (e.g. you@example.com): ",
@@ -339,17 +326,17 @@ messages! {
         zh_hant: "帳號（例如 you@example.com）：",
         ja: "アカウント (例: you@example.com): ";
 
-    fn prompt_digits() =>
-        en: "Digits",
-        zh_hans: "位数",
-        zh_hant: "位數",
-        ja: "桁数";
+    fn prompt_digits(default: u32) =>
+        en: "Digits [{default}]: ",
+        zh_hans: "位数 [{default}]：",
+        zh_hant: "位數 [{default}]：",
+        ja: "桁数 [{default}]: ";
 
-    fn prompt_period() =>
-        en: "Period in seconds",
-        zh_hans: "周期（秒）",
-        zh_hant: "週期（秒）",
-        ja: "周期 (秒)";
+    fn prompt_period(default: u32) =>
+        en: "Period in seconds [{default}]: ",
+        zh_hans: "周期（秒）[{default}]：",
+        zh_hant: "週期（秒）[{default}]：",
+        ja: "周期 (秒) [{default}]: ";
 
     fn prompt_algorithm() =>
         en: "Algorithm [SHA1]: ",
@@ -363,12 +350,6 @@ messages! {
         zh_hant: "沒有輸入任何內容",
         ja: "何も入力されていません";
 
-    fn not_uri_or_base32() =>
-        en: "that is neither an otpauth:// URI nor a valid Base32 secret",
-        zh_hans: "这既不是 otpauth:// 链接，也不是有效的 Base32 密钥",
-        zh_hant: "這既不是 otpauth:// 連結，也不是有效的 Base32 金鑰",
-        ja: "otpauth:// URI でも、有効な Base32 シークレットでもありません";
-
     fn unknown_algorithm(name: &str) =>
         en: "unknown algorithm `{name}`",
         zh_hans: "未知的算法 `{name}`",
@@ -380,12 +361,6 @@ messages! {
         zh_hans: "`{text}` 不是数字",
         zh_hant: "`{text}` 不是數字",
         ja: "`{text}` は数値ではありません";
-
-    fn import_usage() =>
-        en: "usage: import uri [<uri>] | import qr <image>... | import file <path>",
-        zh_hans: "用法：import uri [<链接>] | import qr <图片>... | import file <文件>",
-        zh_hant: "用法：import uri [<連結>] | import qr <圖片>... | import file <檔案>",
-        ja: "使い方: import uri [<URI>] | import qr <画像>... | import file <ファイル>";
 
     fn give_an_image() =>
         en: "give at least one image file",
@@ -411,6 +386,12 @@ messages! {
         zh_hant: "`{name}` 已經在保險庫裡了",
         ja: "`{name}` はすでに保管庫にあります";
 
+    fn listed_twice(name: &str) =>
+        en: "`{name}` is in there twice",
+        zh_hans: "`{name}` 重复出现",
+        zh_hant: "`{name}` 重複出現",
+        ja: "`{name}` が重複しています";
+
     fn add_anyway() =>
         en: "Add it anyway?",
         zh_hans: "仍然添加吗？",
@@ -418,10 +399,11 @@ messages! {
         ja: "それでも追加しますか?";
 
     fn back_up_reminder() =>
-        en: "run `export encrypted <path>` to back this up — there is no recovery.",
-        zh_hans: "用 `export encrypted <文件>` 做一份备份 —— 没有任何找回机制。",
-        zh_hant: "用 `export encrypted <檔案>` 做一份備份 —— 沒有任何找回機制。",
-        ja: "`export encrypted <パス>` でバックアップしてください。復旧手段はありません。";
+        en: "run `neko-auth export encrypted <file>` to back this up — there is no recovery.",
+        zh_hans: "用 `neko-auth export encrypted <文件>` 做一份备份 —— 没有任何找回机制。",
+        zh_hant: "用 `neko-auth export encrypted <檔案>` 做一份備份 —— 沒有任何找回機制。",
+        ja: "`neko-auth export encrypted <ファイル>` でバックアップしてください。\
+             復旧手段はありません。";
 
     fn qr_no_code(path: &str) =>
         en: "no QR code found in {path}. Crop the screenshot to the code and try again.",
@@ -442,15 +424,27 @@ messages! {
         zh_hant: "無法把 {path} 當作圖片讀取",
         ja: "{path} を画像として読み込めません";
 
+    fn qr_not_an_image() =>
+        en: "it is not a PNG or JPEG image, or it is damaged",
+        zh_hans: "不是 PNG 或 JPEG 图片，或文件已损坏",
+        zh_hant: "不是 PNG 或 JPEG 圖片，或檔案已損壞",
+        ja: "PNG や JPEG の画像ではないか、破損しています";
+
+    fn qr_heic() =>
+        en: "it is a HEIC photo. Use a screenshot instead, or convert it to PNG or JPEG first.",
+        zh_hans: "这是 HEIC 照片。请改用屏幕截图，或先转换成 PNG 或 JPEG。",
+        zh_hant: "這是 HEIC 照片。請改用螢幕截圖，或先轉成 PNG 或 JPEG。",
+        ja: "HEIC 形式の写真です。スクリーンショットを使うか、PNG か JPEG に変換してください。";
+
     fn not_an_otpauth_value() =>
-        en: "not an otpauth:// or otpauth-migration:// value. \
-             If you have a plain Base32 secret, use `add` instead.",
-        zh_hans: "不是 otpauth:// 或 otpauth-migration:// 的内容。\
-                  如果你手上是一串 Base32 密钥，请改用 `add`。",
-        zh_hant: "不是 otpauth:// 或 otpauth-migration:// 的內容。\
-                  如果你手上是一串 Base32 金鑰，請改用 `add`。",
-        ja: "otpauth:// でも otpauth-migration:// でもありません。\
-             Base32 のシークレットをお持ちなら `add` を使ってください。";
+        en: "not an otpauth:// or otpauth-migration:// value. If you have a plain Base32 secret, \
+             use `neko-auth add` instead.",
+        zh_hans: "不是 otpauth:// 或 otpauth-migration:// 的内容。如果你手上是一串 Base32 密钥，请\
+                  改用 `neko-auth add`。",
+        zh_hant: "不是 otpauth:// 或 otpauth-migration:// 的內容。如果你手上是一串 Base32 金鑰，請\
+                  改用 `neko-auth add`。",
+        ja: "otpauth:// でも otpauth-migration:// でもありません。Base32 のシークレットをお持ちな\
+             ら `neko-auth add` を使ってください。";
 
     fn migration_unreadable() =>
         en: "this looks like a Google Authenticator export, but it could not be read",
@@ -467,10 +461,11 @@ messages! {
         ja: "{name} を削除しようとしています。";
 
     fn delete_lockout_warning() =>
-        en: "if this is your only copy of that second factor, you will be locked out.",
-        zh_hans: "如果这是你这个二次验证的唯一一份，删掉之后你将无法登录。",
-        zh_hant: "如果這是你這個雙重驗證的唯一一份，刪掉之後你將無法登入。",
-        ja: "この二要素認証の唯一の控えであれば、削除するとログインできなくなります。";
+        en: "if you have no other copy of its key, you will not be able to sign in to that \
+             account again.",
+        zh_hans: "如果没有其他备份，删除后你将无法登录这个账号。",
+        zh_hant: "沒有其他備份的話，刪除後你將無法登入這個帳號。",
+        ja: "ほかに控えがない場合、削除するとこのアカウントにログインできなくなります。";
 
     fn delete_confirm() =>
         en: "Delete it?",
@@ -503,10 +498,10 @@ messages! {
         ja: "{name} の名前を変更します。空欄にすると現在の値を保ちます。";
 
     fn prompt_issuer_default(current: &str) =>
-        en: "Issuer [{current}]: ",
-        zh_hans: "发行方 [{current}]：",
-        zh_hant: "發行方 [{current}]：",
-        ja: "発行元 [{current}]: ";
+        en: "Service [{current}]: ",
+        zh_hans: "服务 [{current}]：",
+        zh_hant: "服務 [{current}]：",
+        ja: "サービス [{current}]: ";
 
     fn prompt_account_default(current: &str) =>
         en: "Account [{current}]: ",
@@ -521,15 +516,14 @@ messages! {
         ja: "名前を変更しました";
 
     fn reveal_warning(name: &str) =>
-        en: "this prints the shared secret for {name} in plain text. Anyone reading your \
-             screen, your scrollback, or a terminal log will have permanent access to this \
-             second factor.",
-        zh_hans: "这会以明文打印 {name} 的密钥。任何能看到你屏幕、终端回滚记录或终端日志的人，\
-                  都将永久拥有这个二次验证。",
-        zh_hant: "這會以明文列出 {name} 的金鑰。任何能看到你螢幕、終端機捲動紀錄或終端機日誌的人，\
-                  都將永久擁有這個雙重驗證。",
-        ja: "{name} の共有シークレットを平文で表示します。画面・スクロールバック・端末ログを\
-             見られる相手は、この二要素認証を恒久的に利用できるようになります。";
+        en: "this prints the secret key of {name} in plain text. Anyone who sees your screen, \
+             your scrollback, or a terminal log can make its codes from then on.",
+        zh_hans: "这会以明文打印 {name} 的密钥。任何能看到你的屏幕、终端回滚记录或终端日志的人，从\
+                  此都能生成它的验证码。",
+        zh_hant: "這會以明文列出 {name} 的金鑰。任何看得到你的螢幕、終端機捲動紀錄或終端機日誌的人，\
+                  從此都能產生它的驗證碼。",
+        ja: "{name} のシークレットを平文で表示します。画面やスクロールバック、端末のログを見た人は、\
+             それ以降ずっと認証コードを作れるようになります。";
 }
 
 messages! {
@@ -547,12 +541,22 @@ messages! {
         zh_hant: "備份將使用你解鎖時用的同一組電子郵件與密碼。",
         ja: "バックアップは、ロック解除に使うのと同じメールアドレスとパスワードで暗号化されます。";
 
-
     fn choose_backup_password() =>
         en: "Choose a password for this backup file.",
         zh_hans: "为这个备份文件设置一个密码。",
         zh_hant: "為這個備份檔案設定一個密碼。",
         ja: "このバックアップファイル用のパスワードを設定してください。";
+
+    /// Follows a refusal, before asking for the email.
+    fn backup_may_need_email() =>
+        en: "that password alone does not open it. If the backup was made with --same-password, \
+             the vault's email is needed as well; leave it empty to give up.",
+        zh_hans: "光靠这个密码打不开。如果备份是用 --same-password 创建的，还需要保险库的邮箱；\
+                  留空则放弃。",
+        zh_hant: "單靠這組密碼打不開。如果備份是用 --same-password 建立的，還需要保險庫的\
+                  電子郵件；留空則放棄。",
+        ja: "このパスワードだけでは開けません。--same-password で作成したバックアップなら、\
+             保管庫のメールアドレスも必要です。やめる場合は空のまま Enter を押してください。";
 
     fn wrote_to(accounts: &str, path: &str) =>
         en: "wrote {accounts} to {path}",
@@ -560,21 +564,39 @@ messages! {
         zh_hant: "已將 {accounts}寫入 {path}",
         ja: "{accounts}を {path} に書き出しました";
 
+    fn export_left_out(names: &str) =>
+        en: "left out because of damage: {names}",
+        zh_hans: "以下账号已损坏，没有导出：{names}",
+        zh_hant: "以下帳號已損壞，沒有匯出：{names}",
+        ja: "破損のため書き出せなかったアカウント: {names}";
+
+    fn nothing_but_damage() =>
+        en: "every account in the vault is damaged, so there is nothing to export",
+        zh_hans: "保险库里的账号都损坏了，没有可以导出的内容",
+        zh_hant: "保險庫裡的帳號都損壞了，沒有可以匯出的內容",
+        ja: "保管庫のアカウントがすべて破損しているため、書き出せるものがありません";
+
+    fn export_over_vault() =>
+        en: "that is the vault itself. Choose another name for the file.",
+        zh_hans: "那是保险库本身，请换一个文件名。",
+        zh_hant: "那是保險庫本身，請換一個檔名。",
+        ja: "それは保管庫そのものです。別のファイル名を選んでください。";
+
     fn keep_backup_elsewhere() =>
-        en: "keep this somewhere other than the machine holding the vault.",
-        zh_hans: "把它放在保险库所在机器之外的地方。",
-        zh_hant: "把它放在保險庫所在電腦之外的地方。",
-        ja: "保管庫のあるマシンとは別の場所に保存してください。";
+        en: "keep it on another device or a USB stick, and not only on this computer.",
+        zh_hans: "请存到另一台设备或 U 盘，不要只留在这台电脑上。",
+        zh_hant: "請存到另一台裝置或隨身碟，不要只留在這台電腦上。",
+        ja: "この PC だけに置かず、別のデバイスや USB メモリにも保存してください。";
 
     fn plaintext_export_warning(secrets: &str, path: &str) =>
-        en: "this writes every one of your {secrets} to {path} with no encryption at all. \
-             Anyone who reads that file owns your second factors.",
-        zh_hans: "这会把你全部 {secrets}以完全未加密的形式写入 {path}。\
-                  任何读到这个文件的人就拥有了你的全部二次验证。",
-        zh_hant: "這會把你全部 {secrets}以完全未加密的形式寫入 {path}。\
-                  任何讀到這個檔案的人就擁有了你的全部雙重驗證。",
-        ja: "あなたの {secrets}すべてを、まったく暗号化せずに {path} へ書き出します。\
-             このファイルを読めた人は、あなたの二要素認証をそのまま手に入れます。";
+        en: "this writes every one of your {secrets} to {path} with no encryption at all. Anyone \
+             who reads that file can make your codes.",
+        zh_hans: "这会把你全部 {secrets}以完全未加密的形式写入 {path}。任何读到这个文件的人，都能\
+                  生成你的验证码。",
+        zh_hant: "這會把你全部 {secrets}以完全未加密的形式寫入 {path}。任何讀到這個檔案的人，都能\
+                  產生你的驗證碼。",
+        ja: "あなたの {secrets}すべてを、まったく暗号化せずに {path} へ書き出します。このファイル\
+             を読んだ人は、あなたの認証コードを作れるようになります。";
 
     fn plaintext_export_purpose() =>
         en: "Do this only to migrate to another authenticator, and delete the file afterwards.",
@@ -593,12 +615,6 @@ messages! {
         zh_hans: "{path} 中有 {accounts}",
         zh_hant: "{path} 中有 {accounts}",
         ja: "{path} には {accounts}があります";
-
-    fn export_usage() =>
-        en: "usage: export encrypted <path> | export plain <path>",
-        zh_hans: "用法：export encrypted <文件> | export plain <文件>",
-        zh_hant: "用法：export encrypted <檔案> | export plain <檔案>",
-        ja: "使い方: export encrypted <パス> | export plain <パス>";
 
     fn wrong_backup_password() =>
         en: "wrong backup password, or the file is damaged",
@@ -621,11 +637,10 @@ messages! {
     // -- password change ---------------------------------------------------
 
     fn current_password_wrong() =>
-        en: "the current password is not correct",
-        zh_hans: "当前主密码不正确",
-        zh_hant: "目前主密碼不正確",
-        ja: "現在のマスターパスワードが正しくありません";
-
+        en: "the current email or password is not correct",
+        zh_hans: "当前的邮箱或密码不正确",
+        zh_hant: "目前的電子郵件或密碼不正確",
+        ja: "現在のメールアドレスかパスワードが正しくありません";
 
     fn backups_keep_own_password() =>
         en: "existing backup files still use whatever password they were made with.",
@@ -642,34 +657,34 @@ messages! {
         ja: "保管庫の状態";
 
     fn doctor_file() =>
-        en: "file",
+        en: "File",
         zh_hans: "文件",
         zh_hant: "檔案",
         ja: "ファイル";
 
     fn doctor_accounts() =>
-        en: "accounts",
+        en: "Accounts",
         zh_hans: "账号数",
         zh_hant: "帳號數",
         ja: "アカウント数";
 
     fn doctor_sqlite() =>
-        en: "sqlite integrity",
-        zh_hans: "SQLite 完整性",
-        zh_hant: "SQLite 完整性",
-        ja: "SQLite 整合性";
+        en: "File integrity",
+        zh_hans: "文件完整性",
+        zh_hant: "檔案完整性",
+        ja: "ファイルの整合性";
 
     fn doctor_signature() =>
-        en: "vault signature",
-        zh_hans: "保险库签名",
-        zh_hant: "保險庫簽章",
-        ja: "保管庫の署名";
+        en: "Tamper check",
+        zh_hans: "篡改检查",
+        zh_hant: "竄改檢查",
+        ja: "改ざんチェック";
 
     fn doctor_wal() =>
-        en: "write-ahead log",
-        zh_hans: "预写日志",
-        zh_hant: "預寫日誌",
-        ja: "先行書き込みログ";
+        en: "Crash protection",
+        zh_hans: "崩溃保护",
+        zh_hant: "當機保護",
+        ja: "クラッシュ対策";
 
     fn status_ok() =>
         en: "ok",
@@ -678,10 +693,10 @@ messages! {
         ja: "正常";
 
     fn status_mismatch() =>
-        en: "MISMATCH",
-        zh_hans: "不匹配",
-        zh_hant: "不相符",
-        ja: "不一致";
+        en: "FAILED",
+        zh_hans: "未通过",
+        zh_hant: "未通過",
+        ja: "異常あり";
 
     fn status_active() =>
         en: "active",
@@ -696,44 +711,47 @@ messages! {
         ja: "利用不可";
 
     fn doctor_mac_warning() =>
-        en: "the vault-wide signature does not match. Accounts may have been removed, or \
-             this file replaced with an older copy. Individual accounts still decrypt.",
-        zh_hans: "保险库整体签名不匹配。可能有账号被删除，或文件被换成了更早的副本。\
-                  单个账号本身仍可正常解密。",
-        zh_hant: "保險庫整體簽章不相符。可能有帳號被刪除，或檔案被換成了更早的副本。\
-                  單個帳號本身仍可正常解密。",
-        ja: "保管庫全体の署名が一致しません。アカウントが削除されたか、ファイルが古い複製に\
-             差し替えられた可能性があります。個々のアカウントは引き続き復号できます。";
+        en: "this file is not the way neko-auth left it. Accounts may have been removed, or it \
+             may have been replaced with an older copy.",
+        zh_hans: "这个文件和 neko-auth 上次留下的不一样。可能有账号被删除，或文件被换成了更早的副\
+                  本。",
+        zh_hant: "這個檔案和 neko-auth 上次留下的不一樣。可能有帳號被刪除，或檔案被換成了更早的副\
+                  本。",
+        ja: "このファイルは、neko-auth が最後に保存した状態と一致しません。アカウントが削除された\
+             か、ファイルが古い複製に差し替えられた可能性があります。";
 
     fn wal_warning() =>
-        en: "the write-ahead log is unavailable, which usually means a network or \
+        en: "protection against crashes does not work here, which usually means a network or \
              cloud-synced folder. Move the vault to local disk.",
-        zh_hans: "预写日志不可用，这通常意味着保险库放在网络盘或云同步目录里。请移到本地磁盘。",
-        zh_hant: "預寫日誌不可用，這通常表示保險庫放在網路磁碟或雲端同步資料夾裡。請移到本機磁碟。",
-        ja: "先行書き込みログが利用できません。ネットワークドライブやクラウド同期フォルダーに\
-             置かれている可能性が高いです。保管庫をローカルディスクへ移動してください。";
+        zh_hans: "这里无法启用崩溃保护，通常意味着保险库放在网络盘或云同步目录里。请移到本地磁盘。",
+        zh_hant: "這裡無法啟用當機保護，通常表示保險庫放在網路磁碟或雲端同步資料夾裡。請移到本機磁\
+                  碟。",
+        ja: "ここではクラッシュ対策が働きません。ネットワークドライブやクラウド同期フォルダーに置\
+             かれている可能性が高いです。保管庫をローカルディスクへ移動してください。";
 
     fn wal_warning_startup() =>
-        en: "SQLite's write-ahead log is unavailable here, which usually means a network or \
-             cloud-synced folder. A live vault in a synced folder will eventually be corrupted.",
-        zh_hans: "这里无法使用 SQLite 的预写日志，通常意味着网络盘或云同步目录。\
-                  把活动的保险库放在同步目录里迟早会损坏。",
-        zh_hant: "這裡無法使用 SQLite 的預寫日誌，通常表示網路磁碟或雲端同步資料夾。\
-                  把使用中的保險庫放在同步資料夾裡遲早會損壞。",
-        ja: "ここでは SQLite の先行書き込みログを利用できません。ネットワークやクラウド同期の\
-             フォルダーである可能性が高く、使用中の保管庫はいずれ破損します。";
+        en: "the vault seems to be in a network or cloud-synced folder, where SQLite's \
+             write-ahead log does not work. A vault in use will be damaged there sooner or later; \
+             move it to local disk.",
+        zh_hans: "保险库似乎放在网络盘或云同步目录里，SQLite 的预写日志在那里无法使用。使用中的保\
+                  险库迟早会损坏，请移到本地磁盘。",
+        zh_hant: "保險庫似乎放在網路磁碟或雲端同步資料夾裡，SQLite 的預寫日誌在那裡無法使用。使用\
+                  中的保險庫遲早會損壞，請移到本機磁碟。",
+        ja: "保管庫がネットワークドライブやクラウド同期フォルダーに置かれているようです。そこでは \
+             SQLite の先行書き込みログが働かず、使用中の保管庫はいずれ破損します。ローカルディスク\
+             へ移動してください。";
 
     fn wal_warning_init() =>
-        en: "this filesystem does not support SQLite's write-ahead log, which usually means \
-             a network or cloud-synced folder. A live vault in a synced folder will be \
-             corrupted sooner or later; keep it on local disk and use `export` for backups.",
-        zh_hans: "这个文件系统不支持 SQLite 的预写日志，通常意味着网络盘或云同步目录。\
-                  把活动的保险库放在同步目录里迟早会损坏；请放在本地磁盘，用 `export` 做备份。",
-        zh_hant: "這個檔案系統不支援 SQLite 的預寫日誌，通常表示網路磁碟或雲端同步資料夾。\
-                  把使用中的保險庫放在同步資料夾裡遲早會損壞；請放在本機磁碟，用 `export` 做備份。",
-        ja: "このファイルシステムは SQLite の先行書き込みログに対応していません。ネットワークや\
-             クラウド同期のフォルダーである可能性が高く、使用中の保管庫はいずれ破損します。\
-             ローカルディスクに置き、バックアップは `export` を使ってください。";
+        en: "this seems to be a network or cloud-synced folder, where SQLite's write-ahead log \
+             does not work. A vault in use will be damaged there sooner or later; keep it on \
+             local disk, and use `neko-auth export` for backups.",
+        zh_hans: "这里似乎是网络盘或云同步目录，SQLite 的预写日志无法使用。使用中的保险库迟早会损\
+                  坏；请放在本地磁盘，用 `neko-auth export` 做备份。",
+        zh_hant: "這裡似乎是網路磁碟或雲端同步資料夾，SQLite 的預寫日誌無法使用。使用中的保險庫遲\
+                  早會損壞；請放在本機磁碟，用 `neko-auth export` 做備份。",
+        ja: "ここはネットワークドライブやクラウド同期フォルダーのようです。SQLite の先行書き込みロ\
+             グが働かず、使用中の保管庫はいずれ破損します。ローカルディスクに置き、バックアップに\
+             は `neko-auth export` を使ってください。";
 
     fn all_accounts_decrypt() =>
         en: "every account decrypts correctly",
@@ -747,6 +765,12 @@ messages! {
         zh_hant: "{accounts}解密失敗：",
         ja: "{accounts}が復号できませんでした:";
 
+    fn nameless_account() =>
+        en: "an account without a valid ID",
+        zh_hans: "标识符无效的账号",
+        zh_hant: "識別碼無效的帳號",
+        ja: "ID が不正なアカウント";
+
     fn restore_damaged_from_backup() =>
         en: "restore these from a backup; the rest of the vault is unaffected.",
         zh_hans: "请从备份恢复这些账号；保险库的其余部分不受影响。",
@@ -754,20 +778,44 @@ messages! {
         ja: "これらはバックアップから復元してください。保管庫の他の部分に影響はありません。";
 
     fn integrity_warning() =>
-        en: "the vault's integrity check failed: accounts may have been removed, or the file \
-             replaced with an older copy. Your accounts are still readable; run `doctor`.",
-        zh_hans: "保险库完整性校验失败：可能有账号被删除，或文件被换成了更早的副本。\
-                  你的账号仍可读取；请运行 `doctor`。",
-        zh_hant: "保險庫完整性驗證失敗：可能有帳號被刪除，或檔案被換成了更早的副本。\
-                  你的帳號仍可讀取；請執行 `doctor`。",
-        ja: "保管庫の整合性チェックに失敗しました。アカウントが削除されたか、ファイルが古い複製に\
-             差し替えられた可能性があります。アカウントは読み取れます。`doctor` を実行してください。";
+        en: "the vault is not the way it was left: the file may be damaged, accounts may have \
+             been removed, or an older copy may have been put in its place. Run `neko-auth \
+             doctor` to check it.",
+        zh_hans: "保险库和上次关闭时不一样：文件可能已损坏、有账号被删除，或被换成了更早的副本。请\
+                  运行 `neko-auth doctor` 检查。",
+        zh_hant: "保險庫和上次關閉時不一樣：檔案可能損壞、有帳號被刪除，或被換成了更早的副本。請執\
+                  行 `neko-auth doctor` 檢查。",
+        ja: "保管庫が前回終了時と異なります。ファイルが破損したか、アカウントが削除されたか、古い\
+             複製に差し替えられた可能性があります。`neko-auth doctor` で確認してください。";
+
+    fn vault_changed_behind() =>
+        en: "nothing was saved, because the vault file was changed by something other than \
+             neko-auth. Unlock it again to see what is in it.",
+        zh_hans: "没有保存：保险库文件被 neko-auth 以外的程序改动过。请重新解锁，看看里面现在有什\
+                  么。",
+        zh_hant: "沒有儲存：保險庫檔案被 neko-auth 以外的程式改動過。請重新解鎖，看看裡面現在有什\
+                  麼。",
+        ja: "保存しませんでした。保管庫のファイルが neko-auth 以外によって変更されています。もう一\
+             度ロックを解除して、中身を確認してください。";
+
+    fn vault_is_read_only() =>
+        en: "nothing can be saved, because the vault file or its folder is read-only",
+        zh_hans: "无法保存：保险库文件或它所在的文件夹是只读的",
+        zh_hant: "無法存檔：保險庫檔案或它所在的資料夾是唯讀的",
+        ja: "保管庫のファイルかフォルダーが読み取り専用のため、保存できません";
+
+    fn vault_is_busy() =>
+        en: "another window is using the vault right now; try again in a moment",
+        zh_hans: "另一个窗口正在使用保险库，请稍后再试",
+        zh_hant: "另一個視窗正在使用保險庫，請稍後再試",
+        ja: "別のウィンドウが保管庫を使用中です。少し待ってからもう一度お試しください";
 
     fn account_integrity_failed(name: &str) =>
-        en: "account `{name}` failed its integrity check; run `doctor`",
-        zh_hans: "账号 `{name}` 完整性校验失败；请运行 `doctor`",
-        zh_hant: "帳號 `{name}` 完整性驗證失敗；請執行 `doctor`",
-        ja: "アカウント `{name}` の整合性チェックに失敗しました。`doctor` を実行してください";
+        en: "account `{name}` failed its integrity check; run `neko-auth doctor`",
+        zh_hans: "账号 `{name}` 完整性校验失败；请运行 `neko-auth doctor`",
+        zh_hant: "帳號 `{name}` 完整性驗證失敗；請執行 `neko-auth doctor`",
+        ja: "アカウント `{name}` の整合性チェックに失敗しました。`neko-auth doctor` を実行してくだ\
+             さい";
 
     // -- config ------------------------------------------------------------
 
@@ -777,17 +825,24 @@ messages! {
         zh_hant: "未知的設定項 `{key}`",
         ja: "不明な設定 `{key}`";
 
+    fn not_a_switch(text: &str) =>
+        en: "`{text}` is neither `true` nor `false`",
+        zh_hans: "`{text}` 既不是 `true` 也不是 `false`",
+        zh_hant: "`{text}` 既不是 `true` 也不是 `false`",
+        ja: "`{text}` は `true` でも `false` でもありません";
+
+    /// Between the items of a list.
+    fn between_items() =>
+        en: ", ",
+        zh_hans: "、",
+        zh_hant: "、",
+        ja: "、";
+
     fn setting_saved(key: &str, value: &str) =>
         en: "{key} = {value}",
         zh_hans: "{key} = {value}",
         zh_hant: "{key} = {value}",
         ja: "{key} = {value}";
-
-    fn takes_effect_next_start() =>
-        en: "takes effect the next time neko-auth starts.",
-        zh_hans: "将在下次启动 neko-auth 时生效。",
-        zh_hant: "將在下次啟動 neko-auth 時生效。",
-        ja: "次回 neko-auth を起動したときに反映されます。";
 
     fn language_switched() =>
         en: "language changed",
@@ -796,10 +851,16 @@ messages! {
         ja: "言語を変更しました";
 
     fn unknown_language(value: &str, known: &str) =>
-        en: "unknown language `{value}` (expected auto, {known})",
-        zh_hans: "未知的语言 `{value}`（可用：auto、{known}）",
-        zh_hant: "未知的語言 `{value}`（可用：auto、{known}）",
-        ja: "不明な言語 `{value}` (指定できるのは auto、{known})";
+        en: "unknown language `{value}` (use one of {known})",
+        zh_hans: "未知的语言 `{value}`（可用：{known}）",
+        zh_hant: "未知的語言 `{value}`（可用：{known}）",
+        ja: "不明な言語 `{value}` (指定できるのは {known})";
+
+    fn unknown_theme(value: &str) =>
+        en: "unknown theme `{value}` (auto, dark, light)",
+        zh_hans: "未知的主题 `{value}`（可用：auto、dark、light）",
+        zh_hant: "未知的外觀 `{value}`（可用：auto、dark、light）",
+        ja: "不明なテーマ `{value}` (auto、dark、light)";
 
     fn unknown_kdf_profile(value: &str) =>
         en: "unknown profile `{value}` (interactive, moderate, paranoid)",
@@ -809,197 +870,91 @@ messages! {
 }
 
 messages! {
-    // -- interactive session -----------------------------------------------
-
-    fn banner_vault(path: &str) =>
-        en: "vault: {path}",
-        zh_hans: "保险库：{path}",
-        zh_hant: "保險庫：{path}",
-        ja: "保管庫: {path}";
-
-    fn banner_autolock(seconds: u64) =>
-        en: "auto-locks after {seconds}s idle",
-        zh_hans: "闲置 {seconds} 秒后自动锁定",
-        zh_hant: "閒置 {seconds} 秒後自動鎖定",
-        ja: "{seconds} 秒操作がないと自動でロックします";
-
-    fn banner_hint() =>
-        en: "press / to list commands, `exit` to leave",
-        zh_hans: "按 / 列出命令，`exit` 退出",
-        zh_hant: "按 / 列出指令，`exit` 離開",
-        ja: "/ でコマンド一覧、`exit` で終了";
-
-    fn prompt_locked_suffix() =>
-        en: "(locked)",
-        zh_hans: "(已锁定)",
-        zh_hant: "(已鎖定)",
-        ja: "(ロック中)";
-
-    fn help_heading() =>
-        en: "Commands",
-        zh_hans: "命令",
-        zh_hant: "指令",
-        ja: "コマンド";
-
-    fn help_copy_hint() =>
-        en: "get <account> -c     copy the code to the clipboard",
-        zh_hans: "get <账号> -c        把验证码复制到剪贴板",
-        zh_hant: "get <帳號> -c        把驗證碼複製到剪貼簿",
-        ja: "get <アカウント> -c  コードをクリップボードにコピー";
-
-    fn help_qr_hint() =>
-        en: "import qr a.png b.png   a multi-part Google export",
-        zh_hans: "import qr a.png b.png   分成多张的谷歌验证器导出",
-        zh_hant: "import qr a.png b.png   分成多張的 Google 驗證器匯出",
-        ja: "import qr a.png b.png   複数枚に分かれた Google のエクスポート";
-
-    fn unknown_command(name: &str) =>
-        en: "unknown command `{name}`. Type `help` for the list.",
-        zh_hans: "未知的命令 `{name}`。输入 `help` 查看列表。",
-        zh_hant: "未知的指令 `{name}`。輸入 `help` 查看列表。",
-        ja: "不明なコマンド `{name}`。`help` で一覧を表示します。";
-
-    fn usage(form: &str) =>
-        en: "usage: {form}",
-        zh_hans: "用法：{form}",
-        zh_hant: "用法：{form}",
-        ja: "使い方: {form}";
-
     // -- command descriptions ----------------------------------------------
 
     fn cmd_ls() =>
-        en: "list accounts",
-        zh_hans: "列出账号",
-        zh_hant: "列出帳號",
-        ja: "アカウントを一覧表示";
+        en: "List accounts with their current codes",
+        zh_hans: "列出账号与当前的验证码",
+        zh_hant: "列出帳號與目前的驗證碼",
+        ja: "アカウントと現在のコードを一覧表示";
 
     fn cmd_get() =>
-        en: "show one account's current code",
+        en: "Show one account's current code",
         zh_hans: "显示某个账号当前的验证码",
         zh_hant: "顯示某個帳號目前的驗證碼",
         ja: "アカウントの現在のコードを表示";
 
     fn cmd_watch() =>
-        en: "full-screen live view",
-        zh_hans: "全屏实时看板",
-        zh_hant: "全螢幕即時看板",
-        ja: "全画面のライブ表示";
+        en: "Open the panel with a search already made",
+        zh_hans: "打开面板并直接搜索",
+        zh_hant: "開啟面板並直接搜尋",
+        ja: "検索した状態でパネルを開く";
 
     fn cmd_add() =>
-        en: "add an account",
+        en: "Add an account",
         zh_hans: "添加账号",
         zh_hant: "新增帳號",
         ja: "アカウントを追加";
 
     fn cmd_import() =>
-        en: "import from a URI, QR image, or file",
+        en: "Import from a URI, QR image, or file",
         zh_hans: "从链接、二维码图片或文件导入",
         zh_hant: "從連結、QR code 圖片或檔案匯入",
         ja: "URI・QR 画像・ファイルから取り込む";
 
     fn cmd_rm() =>
-        en: "delete an account",
+        en: "Delete an account",
         zh_hans: "删除账号",
         zh_hant: "刪除帳號",
         ja: "アカウントを削除";
 
     fn cmd_rename() =>
-        en: "change an account's name",
+        en: "Change an account's name",
         zh_hans: "修改账号名称",
         zh_hant: "修改帳號名稱",
         ja: "アカウント名を変更";
 
     fn cmd_show() =>
-        en: "show an account's settings",
-        zh_hans: "查看账号的参数",
-        zh_hant: "查看帳號的參數",
-        ja: "アカウントの設定を表示";
+        en: "Show an account's details",
+        zh_hans: "查看账号的详细信息",
+        zh_hant: "查看帳號的詳細資料",
+        ja: "アカウントの詳細を表示";
 
     fn cmd_reveal() =>
-        en: "print an account's secret",
-        zh_hans: "打印账号的密钥",
-        zh_hant: "列出帳號的金鑰",
+        en: "Print an account's secret",
+        zh_hans: "显示账号的密钥",
+        zh_hant: "顯示帳號的金鑰",
         ja: "アカウントのシークレットを表示";
 
     fn cmd_export() =>
-        en: "write a backup or a plaintext export",
-        zh_hans: "写出备份或明文导出",
-        zh_hant: "寫出備份或明文匯出",
-        ja: "バックアップまたは平文エクスポートを書き出す";
+        en: "Write an encrypted backup or a plain-text export",
+        zh_hans: "导出加密备份或明文文件",
+        zh_hant: "匯出加密備份或純文字檔案",
+        ja: "暗号化バックアップまたは平文ファイルを書き出す";
 
     fn cmd_restore() =>
-        en: "import from an encrypted backup",
+        en: "Import from an encrypted backup",
         zh_hans: "从加密备份恢复",
         zh_hant: "從加密備份還原",
         ja: "暗号化バックアップから取り込む";
 
     fn cmd_passwd() =>
-        en: "change the master password",
-        zh_hans: "修改主密码",
-        zh_hant: "變更主密碼",
-        ja: "マスターパスワードを変更";
+        en: "Change the email or master password",
+        zh_hans: "修改邮箱或主密码",
+        zh_hant: "變更電子郵件或主密碼",
+        ja: "メールアドレスやマスターパスワードを変更";
 
     fn cmd_doctor() =>
-        en: "check the vault for damage",
+        en: "Check the vault for damage",
         zh_hans: "检查保险库是否损坏",
         zh_hant: "檢查保險庫是否損壞",
         ja: "保管庫の破損を確認";
 
     fn cmd_config() =>
-        en: "show or change settings",
+        en: "Show or change settings",
         zh_hans: "查看或修改设置",
         zh_hant: "查看或修改設定",
-        ja: "設定の表示・変更";
-
-    fn cmd_lang() =>
-        en: "switch language",
-        zh_hans: "切换语言",
-        zh_hant: "切換語言",
-        ja: "言語を切り替える";
-
-    fn cmd_lock() =>
-        en: "erase the keys from memory now",
-        zh_hans: "立即从内存中擦除密钥",
-        zh_hant: "立即從記憶體中抹除金鑰",
-        ja: "鍵を今すぐメモリから消去";
-
-    fn cmd_help() =>
-        en: "this list",
-        zh_hans: "本列表",
-        zh_hant: "本列表",
-        ja: "この一覧";
-
-    fn cmd_exit() =>
-        en: "leave",
-        zh_hans: "退出",
-        zh_hant: "離開",
-        ja: "終了";
-
-    // -- watch view --------------------------------------------------------
-
-    fn watch_title() =>
-        en: "neko-auth · live codes",
-        zh_hans: "neko-auth · 实时验证码",
-        zh_hant: "neko-auth · 即時驗證碼",
-        ja: "neko-auth · ライブコード";
-
-    fn watch_filter(text: &str) =>
-        en: "filter: {text}",
-        zh_hans: "筛选：{text}",
-        zh_hant: "篩選：{text}",
-        ja: "絞り込み: {text}";
-
-    fn watch_keys() =>
-        en: "↑↓ select   / filter   c copy   q quit",
-        zh_hans: "↑↓ 选择   / 筛选   c 复制   q 退出",
-        zh_hant: "↑↓ 選擇   / 篩選   c 複製   q 離開",
-        ja: "↑↓ 選択   / 絞り込み   c コピー   q 終了";
-
-    fn watch_counter_label() =>
-        en: "counter",
-        zh_hans: "计数器",
-        zh_hant: "計數器",
-        ja: "カウンター";
+        ja: "設定を表示・変更";
 
     // -- clipboard ---------------------------------------------------------
 
@@ -1015,23 +970,11 @@ messages! {
         zh_hant: "已複製，{seconds} 秒後自動清空",
         ja: "コピーしました。{seconds} 秒後に消去します";
 
-    fn copied_cleared_after(seconds: u64) =>
-        en: "copied; cleared after {seconds}s",
-        zh_hans: "已复制，{seconds} 秒后已清空",
-        zh_hant: "已複製，{seconds} 秒後已清空",
-        ja: "コピーしました。{seconds} 秒後に消去しました";
-
-    fn copied_named(name: &str, seconds: u64) =>
-        en: "copied {name} — clears in {seconds}s",
-        zh_hans: "已复制 {name} —— {seconds} 秒后清空",
-        zh_hant: "已複製 {name} —— {seconds} 秒後清空",
-        ja: "{name} をコピーしました — {seconds} 秒後に消去";
-
-    fn copy_failed(reason: &str) =>
-        en: "could not copy: {reason}",
-        zh_hans: "复制失败：{reason}",
-        zh_hant: "複製失敗：{reason}",
-        ja: "コピーできません: {reason}";
+    fn copied_by_terminal() =>
+        en: "copied by your terminal; it won't be cleared",
+        zh_hans: "已交给你的终端复制，不会自动清空",
+        zh_hant: "已交給你的終端機複製，不會自動清空",
+        ja: "お使いの端末にコピーしました。自動では消去されません";
 
     fn no_clipboard_support() =>
         en: "this build was compiled without clipboard support",
@@ -1060,10 +1003,17 @@ messages! {
         ja: "{path} は neko-auth の保管庫ではありません";
 
     fn permissions_too_open(path: &str) =>
-        en: "{path} is readable by other users on this machine. Run `chmod 600 {path}` to fix.",
-        zh_hans: "{path} 可以被本机的其他用户读取。运行 `chmod 600 {path}` 修复。",
-        zh_hant: "{path} 可以被本機的其他使用者讀取。執行 `chmod 600 {path}` 修復。",
-        ja: "{path} はこのマシンの他のユーザーからも読み取れます。`chmod 600 {path}` で修正してください。";
+        en: "{path} can be read by other users on this computer, and that could not be changed.",
+        zh_hans: "这台电脑的其他用户可以读取 {path}，而且无法更改。",
+        zh_hant: "這台電腦的其他使用者可以讀取 {path}，而且無法更改。",
+        ja: "{path} はこのパソコンの他のユーザーからも読み取れる状態で、変更できませんでした。";
+
+    fn permissions_tightened(path: &str) =>
+        en: "{path} could be read by other users on this computer. From now on, only you can.",
+        zh_hans: "{path} 之前可以被这台电脑的其他用户读取，现在已改成只有你能读取。",
+        zh_hant: "{path} 先前可以被這台電腦的其他使用者讀取，現在已改成只有你能讀取。",
+        ja: "{path} はこのパソコンの他のユーザーからも読み取れる状態でした。今後は自分だけが読み取\
+             れます。";
 
     fn internal_error() =>
         en: "neko-auth hit an internal error and stopped. Your vault was not modified.\n\
@@ -1135,11 +1085,18 @@ messages! {
         zh_hant: "連結裡沒有 secret= 參數",
         ja: "URI に secret= パラメーターがありません";
 
-    fn err_bad_base32() =>
-        en: "the secret is not valid Base32",
-        zh_hans: "密钥不是有效的 Base32",
-        zh_hant: "金鑰不是有效的 Base32",
-        ja: "シークレットが有効な Base32 ではありません";
+    fn err_incomplete_secret() =>
+        en: "the secret key is incomplete: the end of it seems to be missing",
+        zh_hans: "密钥不完整，结尾好像少了几个字符",
+        zh_hant: "金鑰不完整，結尾好像少了幾個字元",
+        ja: "シークレットが途中で切れているようです";
+
+    fn err_not_in_secret(mark: &str) =>
+        en: "a secret key only has the letters A–Z and the digits 2–7, but there is a “{mark}” in \
+             this one",
+        zh_hans: "密钥里只会有字母 A–Z 和数字 2–7，这里却出现了“{mark}”",
+        zh_hant: "金鑰裡只會有字母 A–Z 和數字 2–7，這裡卻出現了「{mark}」",
+        ja: "シークレットに使われるのは A–Z と 2–7 だけですが、「{mark}」が含まれています";
 
     fn err_param_not_number(param: &str, value: &str) =>
         en: "`{param}` is not a valid number: `{value}`",
@@ -1273,47 +1230,18 @@ messages! {
         zh_hant: "相對於 p_cost，m_cost 太小",
         ja: "p_cost に対して m_cost が小さすぎます";
 
+    fn err_kdf_too_much_work() =>
+        en: "memory and passes add up to far too much work",
+        zh_hans: "内存用量乘以轮数，计算量过大",
+        zh_hant: "記憶體用量乘以輪數，計算量過大",
+        ja: "メモリ使用量とパス数の組み合わせでは、計算に時間がかかりすぎます";
+
     fn err_kdf_rejected() =>
         en: "rejected by argon2",
         zh_hans: "被 argon2 拒绝",
         zh_hant: "被 argon2 拒絕",
         ja: "argon2 に拒否されました";
 
-    fn err_record_truncated() =>
-        en: "account record is truncated",
-        zh_hans: "账号记录不完整",
-        zh_hant: "帳號紀錄不完整",
-        ja: "アカウントのレコードが途中で切れています";
-
-    fn err_record_version(version: u8) =>
-        en: "unsupported account record version {version}",
-        zh_hans: "不支持的账号记录版本 {version}",
-        zh_hant: "不支援的帳號紀錄版本 {version}",
-        ja: "未対応のアカウントレコードのバージョン {version}";
-
-    fn err_record_enum(field: &str) =>
-        en: "account record has an invalid {field} code",
-        zh_hans: "账号记录中的 {field} 编码无效",
-        zh_hant: "帳號紀錄中的 {field} 編碼無效",
-        ja: "アカウントレコードの {field} コードが不正です";
-
-    fn err_record_utf8() =>
-        en: "account record contains invalid UTF-8",
-        zh_hans: "账号记录包含无效的 UTF-8",
-        zh_hant: "帳號紀錄包含無效的 UTF-8",
-        ja: "アカウントレコードに不正な UTF-8 が含まれています";
-
-    fn err_field_algorithm() =>
-        en: "algorithm",
-        zh_hans: "算法",
-        zh_hant: "演算法",
-        ja: "アルゴリズム";
-
-    fn err_field_otp_type() =>
-        en: "otp type",
-        zh_hans: "OTP 类型",
-        zh_hant: "OTP 類型",
-        ja: "OTP の種類";
 }
 
 // ---------------------------------------------------------------------------
@@ -1355,6 +1283,25 @@ macro_rules! hand_written {
             }
         )*
     };
+}
+
+/// `2`, `4–7`, `9`: whatever follows on is put together, and a list nobody
+/// would read to the end is cut short.
+fn ranges(numbers: &[i32]) -> Vec<String> {
+    const MOST: usize = 8;
+    let mut out = Vec::new();
+    for run in numbers.chunk_by(|before, after| before + 1 == *after) {
+        match run {
+            [first, _, .., last] => out.push(format!("{first}–{last}")),
+            few => out.extend(few.iter().map(i32::to_string)),
+        }
+        if out.len() > MOST {
+            out.truncate(MOST);
+            out.push("…".to_string());
+            break;
+        }
+    }
+    out
 }
 
 hand_written! {
@@ -1426,7 +1373,7 @@ hand_written! {
     /// Hand-written because it joins a list with the language's own
     /// conjunction, which the message macro cannot express.
     fn incomplete_batch(lang, missing: &[i32], total: i32) {
-        let numbers: Vec<String> = missing.iter().map(i32::to_string).collect();
+        let numbers = ranges(missing);
         let list = match lang {
             Language::English => match numbers.as_slice() {
                 [] => String::new(),
@@ -1534,6 +1481,12 @@ mod tests {
         assert!(Language::Japanese
             .incomplete_batch(&[2, 3], 3)
             .contains("2、3 枚目"));
+        // One of nine has been read.
+        let missing: Vec<i32> = (2..=9).collect();
+        assert!(en.incomplete_batch(&missing, 9).contains("parts 2–9 too"));
+        let odd: Vec<i32> = (1..1000).step_by(2).collect();
+        let long = en.incomplete_batch(&odd, 1000);
+        assert!(long.contains("1, 3, 5, 7, 9, 11, 13, 15 and …"), "{long}");
     }
 
     #[test]
@@ -1555,18 +1508,6 @@ messages! {
 
 messages! {
     // -- vault file diagnostics --------------------------------------------
-
-    fn err_malformed_account_id(bytes: usize) =>
-        en: "an account has a malformed id ({bytes} bytes)",
-        zh_hans: "某个账号的 id 格式错误（{bytes} 字节）",
-        zh_hant: "某個帳號的 id 格式錯誤（{bytes} 位元組）",
-        ja: "アカウントの ID が不正です ({bytes} バイト)";
-
-    fn err_account_name_utf8() =>
-        en: "an account name is not valid UTF-8",
-        zh_hans: "某个账号名不是有效的 UTF-8",
-        zh_hant: "某個帳號名稱不是有效的 UTF-8",
-        ja: "アカウント名が有効な UTF-8 ではありません";
 
     fn err_unexpected_db_object(kind: &str, name: &str) =>
         en: "the vault contains an unexpected database object ({kind} `{name}`). \
@@ -1681,152 +1622,201 @@ messages! {
         zh_hans: "无法写入 {path}",
         zh_hant: "無法寫入 {path}",
         ja: "{path} に書き込めません";
+
+    fn err_file_too_large(path: &str) =>
+        en: "{path} is far too large to be anything this program can use",
+        zh_hans: "{path} 太大了，不可能是账号清单或备份",
+        zh_hant: "{path} 太大了，不可能是帳號清單或備份",
+        ja: "{path} は大きすぎます。アカウントの一覧やバックアップではなさそうです";
+
+    fn err_not_text(path: &str) =>
+        en: "{path} is not a text file",
+        zh_hans: "{path} 不是文本文件",
+        zh_hant: "{path} 不是文字檔",
+        ja: "{path} はテキストファイルではありません";
+
+    fn err_in_line(line: usize) =>
+        en: "line {line}",
+        zh_hans: "第 {line} 行",
+        zh_hant: "第 {line} 行",
+        ja: "{line} 行目";
+
+    /// What the system has against it, to go after one of the above.
+    fn io_not_found() =>
+        en: "there is no such file or folder",
+        zh_hans: "找不到这个文件或文件夹",
+        zh_hant: "找不到這個檔案或資料夾",
+        ja: "ファイルやフォルダーが見つかりません";
+
+    fn io_no_permission() =>
+        en: "permission denied",
+        zh_hans: "没有权限",
+        zh_hant: "沒有權限",
+        ja: "権限がありません";
+
+    fn io_read_only() =>
+        en: "the disk is read-only",
+        zh_hans: "磁盘是只读的",
+        zh_hant: "磁碟是唯讀的",
+        ja: "ディスクが読み取り専用です";
+
+    fn io_full() =>
+        en: "the disk is full",
+        zh_hans: "磁盘空间不足",
+        zh_hant: "磁碟空間不足",
+        ja: "ディスクの空き容量が足りません";
+
+    fn io_is_folder() =>
+        en: "it is a folder",
+        zh_hans: "这是文件夹，不是文件",
+        zh_hant: "這是資料夾，不是檔案",
+        ja: "ファイルではなくフォルダーです";
 }
 
 messages! {
     // -- command-line help -------------------------------------------------
 
     fn cli_about() =>
-        en: "A fully offline TOTP authenticator with an encrypted vault",
-        zh_hans: "完全离线的 TOTP 验证器，数据保存在加密的本地保险库中",
-        zh_hant: "完全離線的 TOTP 驗證器，資料保存在加密的本機保險庫中",
-        ja: "完全オフラインの TOTP 認証ツール。暗号化された保管庫にデータを保存します";
-
-    fn cli_long_about() =>
         en: "neko-auth keeps two-factor secrets in a local, encrypted SQLite vault.\n\
              It has no network code at all: no update check, no telemetry, no HTTP \
              client anywhere in the build.\n\n\
-             Run with no arguments to open the interactive session.",
+             Run with no arguments to open the full-screen panel.",
         zh_hans: "neko-auth 把双重验证的密钥保存在本地加密的 SQLite 保险库里。\n\
-                  它完全没有联网代码：不检查更新、不上报数据，整个构建里也没有任何 \
+                  它完全没有联网代码：不检查更新、不上报数据，程序里也没有任何 \
                   HTTP 客户端。\n\n\
-                  不带参数运行即可进入交互式会话。",
+                  不带参数运行，就会打开全屏面板。",
         zh_hant: "neko-auth 把雙重驗證的金鑰保存在本機加密的 SQLite 保險庫裡。\n\
-                  它完全沒有連網程式碼：不檢查更新、不回報資料，整個組建裡也沒有任何 \
+                  它完全沒有連網程式碼：不檢查更新、不回報資料，程式裡也沒有任何 \
                   HTTP 用戶端。\n\n\
-                  不帶參數執行即可進入互動式工作階段。",
+                  不帶參數執行，就會開啟全螢幕面板。",
         ja: "neko-auth は二要素認証のシークレットを、ローカルの暗号化された SQLite 保管庫に\
              保存します。\nネットワーク関連のコードは一切ありません。更新確認もテレメトリも\
              なく、ビルド全体に HTTP クライアントも含まれていません。\n\n\
-             引数なしで実行すると対話セッションを開きます。";
+             引数なしで実行すると、全画面のパネルが開きます。";
 
     fn cmd_init() =>
-        en: "Create a new vault.",
-        zh_hans: "创建一个新的保险库。",
-        zh_hant: "建立一個新的保險庫。",
-        ja: "新しい保管庫を作成します。";
+        en: "Create a new vault",
+        zh_hans: "创建新的保险库",
+        zh_hant: "建立新的保險庫",
+        ja: "新しい保管庫を作成";
 
     fn arg_vault() =>
-        en: "Vault file to use (default: the per-user data directory).",
-        zh_hans: "要使用的保险库文件（默认：当前用户的数据目录）。",
-        zh_hant: "要使用的保險庫檔案（預設：目前使用者的資料目錄）。",
-        ja: "使用する保管庫ファイル (既定: ユーザーごとのデータディレクトリ)。";
+        en: "Vault file to use (default: the per-user data directory)",
+        zh_hans: "要使用的保险库文件（默认：当前用户的数据目录）",
+        zh_hant: "要使用的保險庫檔案（預設：目前使用者的資料目錄）",
+        ja: "使用する保管庫ファイル (既定: ユーザーごとのデータディレクトリ)";
 
     fn arg_lang() =>
-        en: "Interface language: auto, en, zh-Hans, zh-Hant, ja.",
-        zh_hans: "界面语言：auto、en、zh-Hans、zh-Hant、ja。",
-        zh_hant: "介面語言：auto、en、zh-Hans、zh-Hant、ja。",
-        ja: "表示言語: auto、en、zh-Hans、zh-Hant、ja。";
+        en: "Interface language: auto, en, zh-Hans, zh-Hant, ja",
+        zh_hans: "界面语言：auto、en、zh-Hans、zh-Hant、ja",
+        zh_hant: "介面語言：auto、en、zh-Hans、zh-Hant、ja",
+        ja: "表示言語: auto、en、zh-Hans、zh-Hant、ja";
 
     fn arg_kdf_profile() =>
-        en: "Key-derivation cost: interactive, moderate, or paranoid.",
-        zh_hans: "密钥派生开销：interactive、moderate 或 paranoid。",
-        zh_hant: "金鑰衍生開銷：interactive、moderate 或 paranoid。",
-        ja: "鍵導出コスト: interactive、moderate、paranoid。";
+        en: "Key-derivation cost: interactive, moderate, or paranoid",
+        zh_hans: "密钥派生开销：interactive、moderate 或 paranoid",
+        zh_hant: "金鑰衍生開銷：interactive、moderate 或 paranoid",
+        ja: "鍵導出コスト: interactive、moderate、paranoid";
 
     fn arg_pattern() =>
-        en: "Only show accounts matching this text.",
-        zh_hans: "只显示匹配这段文字的账号。",
-        zh_hant: "只顯示符合這段文字的帳號。",
-        ja: "この文字列に一致するアカウントだけを表示します。";
+        en: "Only show accounts matching this text",
+        zh_hans: "只显示匹配这段文字的账号",
+        zh_hant: "只顯示符合這段文字的帳號",
+        ja: "この文字列に一致するアカウントだけを表示";
 
     fn arg_name() =>
-        en: "Any part of the issuer or account name.",
-        zh_hans: "发行方或账号名的任意一部分。",
-        zh_hant: "發行方或帳號名稱的任意一部分。",
-        ja: "発行元またはアカウント名の一部。";
+        en: "Any part of the service or account name",
+        zh_hans: "服务或账号名称的任意一部分",
+        zh_hant: "服務或帳號名稱的任意一部分",
+        ja: "サービス名またはアカウント名の一部";
 
     fn arg_copy() =>
-        en: "Also copy the code to the clipboard.",
-        zh_hans: "同时把验证码复制到剪贴板。",
-        zh_hant: "同時把驗證碼複製到剪貼簿。",
-        ja: "コードをクリップボードにもコピーします。";
+        en: "Also copy the code to the clipboard",
+        zh_hans: "同时把验证码复制到剪贴板",
+        zh_hant: "同時把驗證碼複製到剪貼簿",
+        ja: "コードをクリップボードにもコピー";
 
     fn arg_uri() =>
-        en: "A single otpauth:// URI. Omit it to be prompted with the echo off.",
-        zh_hans: "单条 otpauth:// 链接。省略则在不回显的提示下输入。",
-        zh_hant: "單條 otpauth:// 連結。省略則在不回顯的提示下輸入。",
-        ja: "otpauth:// の URI を 1 つ。省略すると非表示のプロンプトで入力します。";
+        en: "An otpauth:// URI; leave it out to enter it with the echo off",
+        zh_hans: "一条 otpauth:// 链接；省略则在不回显的提示下输入",
+        zh_hant: "一條 otpauth:// 連結；省略則在不回顯的提示下輸入",
+        ja: "otpauth:// の URI。省略すると非表示のプロンプトで入力";
 
     fn arg_qr_paths() =>
-        en: "One or more images containing QR codes.",
-        zh_hans: "一个或多个含二维码的图片文件。",
-        zh_hant: "一個或多個含 QR code 的圖片檔案。",
-        ja: "QR コードを含む画像ファイル (複数可)。";
+        en: "One or more images containing QR codes",
+        zh_hans: "一个或多个含二维码的图片文件",
+        zh_hant: "一個或多個含 QR code 的圖片檔案",
+        ja: "QR コードを含む画像ファイル (複数可)";
 
     fn arg_import_file() =>
-        en: "A text file of otpauth:// or otpauth-migration:// URIs, one per line.",
-        zh_hans: "每行一条 otpauth:// 或 otpauth-migration:// 链接的文本文件。",
-        zh_hant: "每行一條 otpauth:// 或 otpauth-migration:// 連結的文字檔案。",
-        ja: "otpauth:// または otpauth-migration:// の URI を 1 行ずつ書いたテキストファイル。";
+        en: "A text file with one otpauth:// or otpauth-migration:// URI per line",
+        zh_hans: "每行一条 otpauth:// 或 otpauth-migration:// 链接的文本文件",
+        zh_hant: "每行一條 otpauth:// 或 otpauth-migration:// 連結的文字檔案",
+        ja: "otpauth:// または otpauth-migration:// の URI を 1 行ずつ書いたテキストファイル";
 
     fn arg_same_password() =>
-        en: "Protect the backup with the current master password instead of a new one.",
-        zh_hans: "用当前主密码保护备份，而不是设置新密码。",
-        zh_hant: "用目前主密碼保護備份，而不是設定新密碼。",
-        ja: "新しいパスワードではなく、現在のマスターパスワードでバックアップを保護します。";
+        en: "Protect it with the vault's email and password instead of a new password",
+        zh_hans: "用保险库的邮箱和密码保护，而不是另设密码",
+        zh_hant: "用保險庫的電子郵件和密碼保護，而不是另設密碼",
+        ja: "新しいパスワードではなく、保管庫のメールアドレスとパスワードで保護";
+
+    fn arg_export_path() =>
+        en: "The file to write",
+        zh_hans: "要写入的文件",
+        zh_hant: "要寫入的檔案",
+        ja: "書き出し先のファイル";
+
+    fn arg_backup_file() =>
+        en: "The encrypted backup to read",
+        zh_hans: "要读取的加密备份文件",
+        zh_hant: "要讀取的加密備份檔案",
+        ja: "読み込む暗号化バックアップのファイル";
 
     fn arg_config_key() =>
-        en: "Setting to change. Omit to list everything.",
-        zh_hans: "要修改的设置项。省略则列出全部。",
-        zh_hant: "要修改的設定項。省略則列出全部。",
-        ja: "変更する設定。省略するとすべて表示します。";
+        en: "The setting; leave it out to list them all",
+        zh_hans: "设置项；省略则列出全部",
+        zh_hant: "設定項；省略則列出全部",
+        ja: "設定。省略するとすべて表示";
 
     fn arg_config_value() =>
-        en: "New value. Omit to show just this setting.",
-        zh_hans: "新的值。省略则只显示该设置项。",
-        zh_hant: "新的值。省略則只顯示該設定項。",
-        ja: "新しい値。省略するとその設定だけを表示します。";
+        en: "Its new value; leave it out to see the current one",
+        zh_hans: "新的值；省略则显示目前的值",
+        zh_hant: "新的值；省略則顯示目前的值",
+        ja: "新しい値。省略すると現在の値を表示";
 
     fn sub_import_uri() =>
-        en: "Import a single otpauth:// URI.",
-        zh_hans: "导入单条 otpauth:// 链接。",
-        zh_hant: "匯入單條 otpauth:// 連結。",
-        ja: "otpauth:// の URI を 1 つ取り込みます。";
+        en: "Import a single otpauth:// URI",
+        zh_hans: "导入单条 otpauth:// 链接",
+        zh_hant: "匯入單條 otpauth:// 連結",
+        ja: "otpauth:// の URI を 1 つ取り込む";
 
     fn sub_import_qr() =>
-        en: "Import from images containing QR codes. A Google export split across several \
-             codes must be given all at once.",
-        zh_hans: "从含二维码的图片导入。谷歌验证器分成多张的导出必须一次性全部给出。",
-        zh_hant: "從含 QR code 的圖片匯入。Google 驗證器分成多張的匯出必須一次性全部給出。",
-        ja: "QR コードを含む画像から取り込みます。複数枚に分かれた Google のエクスポートは\
-             一度にすべて指定してください。";
+        en: "Import from QR code images; give every part of a Google export at once",
+        zh_hans: "从二维码图片导入；谷歌验证器分成多张的导出要一次给全",
+        zh_hant: "從 QR code 圖片匯入；Google 驗證器分成多張的匯出要一次給齊",
+        ja: "QR コードの画像から取り込む。分割された Google のエクスポートは一度にすべて指定";
 
     fn sub_import_file() =>
-        en: "Import from a text file of URIs.",
-        zh_hans: "从一个 URI 文本文件导入。",
-        zh_hant: "從一個 URI 文字檔案匯入。",
-        ja: "URI を書いたテキストファイルから取り込みます。";
+        en: "Import from a text file of URIs",
+        zh_hans: "从链接清单文件导入",
+        zh_hant: "從連結清單檔案匯入",
+        ja: "URI を書いたテキストファイルから取り込む";
 
     fn sub_export_encrypted() =>
-        en: "Write an encrypted .nekobak archive.",
-        zh_hans: "写出加密的 .nekobak 备份文件。",
-        zh_hant: "寫出加密的 .nekobak 備份檔案。",
-        ja: "暗号化された .nekobak アーカイブを書き出します。";
+        en: "Write an encrypted .nekobak backup",
+        zh_hans: "导出加密的 .nekobak 备份",
+        zh_hant: "匯出加密的 .nekobak 備份",
+        ja: "暗号化された .nekobak バックアップを書き出す";
 
     fn sub_export_plain() =>
-        en: "Write unencrypted otpauth:// URIs. Requires a typed confirmation.",
-        zh_hans: "写出未加密的 otpauth:// 链接。需要手动输入确认。",
-        zh_hant: "寫出未加密的 otpauth:// 連結。需要手動輸入確認。",
-        ja: "暗号化していない otpauth:// URI を書き出します。入力による確認が必要です。";
+        en: "Write unencrypted otpauth:// URIs, after a typed confirmation",
+        zh_hans: "导出未加密的 otpauth:// 链接，需要手动输入确认",
+        zh_hant: "匯出未加密的 otpauth:// 連結，需要手動輸入確認",
+        ja: "暗号化しない otpauth:// URI を書き出す (入力による確認あり)";
 }
 
 messages! {
     // -- help layout -------------------------------------------------------
-    //
-    // clap renders these section headings itself, in English; supplying a help
-    // template is the only way to translate them. Its own parse errors stay in
-    // English, which is a limit of the library rather than a choice.
 
     fn help_usage() =>
         en: "Usage:",
@@ -1867,9 +1857,139 @@ messages! {
         zh_hans: "参数：",
         zh_hant: "參數：",
         ja: "引数:";
+
+    // What stands in the place of something to be typed, as in `<file>`.
+
+    fn value_options() =>
+        en: "options",
+        zh_hans: "选项",
+        zh_hant: "選項",
+        ja: "オプション";
+
+    fn value_command() =>
+        en: "command",
+        zh_hans: "命令",
+        zh_hant: "指令",
+        ja: "コマンド";
+
+    fn value_file() =>
+        en: "file",
+        zh_hans: "文件",
+        zh_hant: "檔案",
+        ja: "ファイル";
+
+    fn value_images() =>
+        en: "images",
+        zh_hans: "图片",
+        zh_hant: "圖片",
+        ja: "画像";
+
+    fn value_language() =>
+        en: "language",
+        zh_hans: "语言",
+        zh_hant: "語言",
+        ja: "言語";
+
+    fn value_profile() =>
+        en: "profile",
+        zh_hans: "强度",
+        zh_hant: "強度",
+        ja: "強度";
+
+    fn value_account() =>
+        en: "account",
+        zh_hans: "账号",
+        zh_hant: "帳號",
+        ja: "アカウント";
+
+    fn value_text() =>
+        en: "text",
+        zh_hans: "文字",
+        zh_hant: "文字",
+        ja: "文字列";
+
+    fn value_link() =>
+        en: "uri",
+        zh_hans: "链接",
+        zh_hant: "連結",
+        ja: "URI";
+
+    fn value_setting() =>
+        en: "setting",
+        zh_hans: "设置项",
+        zh_hant: "設定項",
+        ja: "設定";
+
+    fn value_value() =>
+        en: "value",
+        zh_hans: "值",
+        zh_hant: "值",
+        ja: "値";
 }
 
-messages! {}
+messages! {
+    // -- command lines that make no sense ----------------------------------
+
+    fn usage_unknown_command(name: &str) =>
+        en: "there is no `{name}` command",
+        zh_hans: "没有 `{name}` 这个命令",
+        zh_hant: "沒有 `{name}` 這個指令",
+        ja: "`{name}` というコマンドはありません";
+
+    fn usage_unexpected(what: &str) =>
+        en: "`{what}` does not belong here",
+        zh_hans: "这里用不上 `{what}`",
+        zh_hant: "這裡用不到 `{what}`",
+        ja: "ここでは `{what}` を指定できません";
+
+    fn usage(form: &str) =>
+        en: "usage: {form}",
+        zh_hans: "用法：{form}",
+        zh_hant: "用法：{form}",
+        ja: "使い方: {form}";
+
+    fn usage_missing(what: &str) =>
+        en: "still missing: {what}",
+        zh_hans: "还缺少 {what}",
+        zh_hant: "還缺少 {what}",
+        ja: "{what} が指定されていません";
+
+    fn usage_needs_value(option: &str) =>
+        en: "`{option}` needs a value",
+        zh_hans: "`{option}` 后面要接一个值",
+        zh_hant: "`{option}` 後面要接一個值",
+        ja: "`{option}` には値が必要です";
+
+    fn usage_takes_no_value(option: &str) =>
+        en: "`{option}` does not take a value",
+        zh_hans: "`{option}` 后面不需要接值",
+        zh_hant: "`{option}` 後面不需要接值",
+        ja: "`{option}` に値は指定できません";
+
+    fn usage_not_text() =>
+        en: "part of the command line is not readable text",
+        zh_hans: "命令里有一段文字无法识别",
+        zh_hant: "指令裡有一段文字無法辨識",
+        ja: "コマンドラインに読み取れない文字があります";
+
+    fn usage_only_once(option: &str) =>
+        en: "`{option}` can only be given once",
+        zh_hans: "`{option}` 只能写一次",
+        zh_hant: "`{option}` 只能寫一次",
+        ja: "`{option}` は一度しか指定できません";
+
+    fn usage_did_you_mean(name: &str) =>
+        en: "did you mean `{name}`?",
+        zh_hans: "是不是想用 `{name}`？",
+        zh_hant: "是不是想用 `{name}`？",
+        ja: "もしかして `{name}` ですか？";
+
+    fn usage_see_help(command: &str) =>
+        en: "`{command}` shows what can be typed",
+        zh_hans: "用 `{command}` 查看用法",
+        zh_hant: "用 `{command}` 查看用法",
+        ja: "使い方は `{command}` で確認できます";
+}
 
 messages! {
     // -- I/O and environment -----------------------------------------------
@@ -1879,12 +1999,6 @@ messages! {
         zh_hans: "{path} 的内容无效",
         zh_hant: "{path} 的內容無效",
         ja: "{path} の内容が不正です";
-
-    fn err_cannot_create_temp(dir: &str) =>
-        en: "cannot create a temporary file in {dir}",
-        zh_hans: "无法在 {dir} 中创建临时文件",
-        zh_hant: "無法在 {dir} 中建立暫存檔案",
-        ja: "{dir} に一時ファイルを作成できません";
 
     fn err_no_config_dir() =>
         en: "cannot determine the user configuration directory",
@@ -2063,7 +2177,7 @@ messages! {}
 
 messages! {
     fn field_email() =>
-        en: "email:",
+        en: "Email:",
         zh_hans: "邮箱：",
         zh_hant: "電子郵件：",
         ja: "メールアドレス:";
@@ -2141,8 +2255,21 @@ messages! {
         ja: "{seconds} 秒後に更新";
 
     fn some_codes_unreadable() =>
-        en: "some codes could not be generated; run `doctor` to see which accounts are damaged",
-        zh_hans: "有验证码无法生成；运行 `doctor` 查看是哪些账号损坏了",
-        zh_hant: "有驗證碼無法產生；執行 `doctor` 查看是哪些帳號損壞了",
-        ja: "一部のコードを生成できませんでした。`doctor` で破損したアカウントを確認してください";
+        en: "some codes could not be generated; run `neko-auth doctor` to see which accounts \
+             are damaged",
+        zh_hans: "有验证码无法生成；运行 `neko-auth doctor` 查看是哪些账号损坏了",
+        zh_hant: "有驗證碼無法產生；執行 `neko-auth doctor` 查看是哪些帳號損壞了",
+        ja: "一部のコードを生成できませんでした。`neko-auth doctor` で破損したアカウントを\
+             確認してください";
+
+    /// About the counter-based ones, in a list of codes.
+    fn some_codes_covered() =>
+        en: "the codes shown as dots are counter-based, and each works only once. `neko-auth get \
+             <account>` gives you the next one.",
+        zh_hans: "显示成圆点的是计数式验证码，每组只能用一次。需要时请运行 `neko-auth get <账号>` \
+                  获取下一组。",
+        zh_hant: "顯示成圓點的是計數式驗證碼，每組只能用一次。需要時請執行 `neko-auth get <帳號>` \
+                  取得下一組。",
+        ja: "点で表示されているのはカウンター式のコードで、使えるのは一度だけです。\
+             `neko-auth get <アカウント>` で次のコードを表示できます。";
 }

@@ -10,7 +10,6 @@
 //! deterministic, it keeps `serde` out of the path that handles secrets, and it
 //! cannot grow an accidental `Serialize` on a struct that holds a seed.
 
-use crate::i18n;
 use crate::otp::{Algorithm, OtpKind, OtpParams};
 
 const CODEC_VERSION: u8 = 1;
@@ -30,27 +29,8 @@ pub enum BadField {
     OtpType,
 }
 
-impl std::fmt::Display for RecordError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&match self {
-            RecordError::Truncated => i18n::err_record_truncated(),
-            RecordError::Version(version) => i18n::err_record_version(*version),
-            RecordError::BadEnum(field) => {
-                let name = match field {
-                    BadField::Algorithm => i18n::err_field_algorithm(),
-                    BadField::OtpType => i18n::err_field_otp_type(),
-                };
-                i18n::err_record_enum(&name)
-            }
-            RecordError::BadUtf8 => i18n::err_record_utf8(),
-        })
-    }
-}
-
-impl std::error::Error for RecordError {}
-
 /// Everything about an account except its name and its secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecordParams {
     pub params: OtpParams,
     pub created_at: u64,

@@ -8,19 +8,27 @@
 
 use data_encoding::BASE32_NOPAD;
 
-use crate::i18n;
 use zeroize::Zeroizing;
 
+use crate::{i18n, text};
+
 use super::{Algorithm, OtpKind, OtpParams, MAX_DIGITS, MAX_PERIOD, MIN_DIGITS};
+
+pub const SCHEME: &str = "otpauth://";
 
 #[derive(Debug)]
 pub enum UriError {
     NotOtpauth,
     UnknownType(String),
     MissingSecret,
-    BadSecret,
+    /// Every character could be part of one, but there are too few or too many.
+    IncompleteSecret,
+    NotInSecret(char),
     UnknownAlgorithm(String),
-    NotANumber { param: &'static str, value: String },
+    NotANumber {
+        param: &'static str,
+        value: String,
+    },
     Digits(u32),
     Period(u32),
     MissingCounter,
@@ -29,13 +37,18 @@ pub enum UriError {
 
 impl std::fmt::Display for UriError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // What a link says is somebody else's doing.
+        let shown = |text: &str| text::clean(text).into_owned();
         f.write_str(&match self {
             UriError::NotOtpauth => i18n::err_not_otpauth(),
-            UriError::UnknownType(value) => i18n::err_unknown_otp_type(value),
+            UriError::UnknownType(value) => i18n::err_unknown_otp_type(&shown(value)),
             UriError::MissingSecret => i18n::err_no_secret_param(),
-            UriError::BadSecret => i18n::err_bad_base32(),
-            UriError::UnknownAlgorithm(name) => i18n::unknown_algorithm(name),
-            UriError::NotANumber { param, value } => i18n::err_param_not_number(param, value),
+            UriError::IncompleteSecret => i18n::err_incomplete_secret(),
+            UriError::NotInSecret(c) => i18n::err_not_in_secret(&shown(&c.to_string())),
+            UriError::UnknownAlgorithm(name) => i18n::unknown_algorithm(&shown(name)),
+            UriError::NotANumber { param, value } => {
+                i18n::err_param_not_number(param, &shown(value))
+            }
             UriError::Digits(got) => i18n::err_digits_range(MIN_DIGITS, MAX_DIGITS, *got),
             UriError::Period(got) => i18n::err_period_range(MAX_PERIOD, *got),
             UriError::MissingCounter => i18n::err_hotp_needs_counter(),
@@ -69,7 +82,7 @@ impl std::fmt::Debug for OtpAuth {
 impl OtpAuth {
     pub fn parse(uri: &str) -> Result<Self, UriError> {
         let uri = uri.trim();
-        let rest = strip_scheme(uri).ok_or(UriError::NotOtpauth)?;
+        let rest = after_scheme(uri, SCHEME).ok_or(UriError::NotOtpauth)?;
 
         // TYPE is everything up to the first '/'; LABEL runs to the query.
         let (kind_str, after_type) = match rest.split_once('/') {
@@ -157,7 +170,7 @@ impl OtpAuth {
             // authoritative.
             issuer: query_issuer.or(label_issuer),
             account,
-            secret: Zeroizing::new(secret),
+            secret,
             params: OtpParams {
                 algorithm,
                 digits,
@@ -172,7 +185,7 @@ impl OtpAuth {
     /// that erases itself.
     pub fn to_uri(&self) -> Zeroizing<String> {
         let mut s = String::with_capacity(128);
-        s.push_str("otpauth://");
+        s.push_str(SCHEME);
         s.push_str(self.params.kind.type_str());
         s.push('/');
 
@@ -210,13 +223,12 @@ impl OtpAuth {
     }
 }
 
-fn strip_scheme(uri: &str) -> Option<&str> {
-    const SCHEME: &str = "otpauth://";
-    if uri.len() >= SCHEME.len() && uri[..SCHEME.len()].eq_ignore_ascii_case(SCHEME) {
-        Some(&uri[SCHEME.len()..])
-    } else {
-        None
-    }
+/// What follows `scheme`, if that is what `text` begins with, in whatever case.
+pub fn after_scheme<'a>(text: &'a str, scheme: &str) -> Option<&'a str> {
+    let start = text.get(..scheme.len())?;
+    start
+        .eq_ignore_ascii_case(scheme)
+        .then(|| &text[scheme.len()..])
 }
 
 /// Splits a still-encoded label into `(issuer, account)`.
@@ -232,8 +244,8 @@ fn strip_scheme(uri: &str) -> Option<&str> {
 fn split_label(raw: &str) -> Result<(Option<String>, String), UriError> {
     let cut = raw.find(':').map(|i| (i, 1)).or_else(|| {
         raw.char_indices().find_map(|(i, _)| {
-            let end = i + 3;
-            (raw.len() >= end && raw[i..end].eq_ignore_ascii_case("%3A")).then_some((i, 3))
+            let escaped = raw.get(i..i + 3)?;
+            escaped.eq_ignore_ascii_case("%3A").then_some((i, 3))
         })
     });
 
@@ -254,18 +266,23 @@ fn split_label(raw: &str) -> Result<(Option<String>, String), UriError> {
 
 /// Base32 as it actually appears in the wild: unpadded or padded, upper or
 /// lower case, and broken into space- or dash-separated groups for readability.
-pub fn decode_base32(input: &str) -> Result<Vec<u8>, UriError> {
-    let normalized: String = input
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '-' && *c != '=')
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
+pub fn decode_base32(input: &str) -> Result<Zeroizing<Vec<u8>>, UriError> {
+    let mut normalized = Zeroizing::new(String::with_capacity(input.len()));
+    for c in input.chars() {
+        match c.to_ascii_uppercase() {
+            c @ ('A'..='Z' | '2'..='7') => normalized.push(c),
+            '-' | '=' => {}
+            c if c.is_whitespace() => {}
+            _ => return Err(UriError::NotInSecret(c)),
+        }
+    }
     if normalized.is_empty() {
-        return Err(UriError::BadSecret);
+        return Err(UriError::IncompleteSecret);
     }
     BASE32_NOPAD
         .decode(normalized.as_bytes())
-        .map_err(|_| UriError::BadSecret)
+        .map(Zeroizing::new)
+        .map_err(|_| UriError::IncompleteSecret)
 }
 
 pub(super) fn percent_decode(s: &str) -> Result<String, UriError> {
@@ -385,6 +402,23 @@ mod tests {
     }
 
     #[test]
+    fn names_that_were_never_encoded_are_accepted() {
+        // Not how a link should look, but people write them by hand.
+        let parse = |uri: &str| OtpAuth::parse(uri).unwrap();
+        let a = parse("otpauth://totp/公司 VPN?secret=JBSWY3DPEHPK3PXP");
+        assert_eq!((a.issuer, a.account.as_str()), (None, "公司 VPN"));
+        let a = parse("otpauth://totp/公司%3a愛莉?secret=JBSWY3DPEHPK3PXP&issuer=é");
+        assert_eq!(
+            (a.issuer.as_deref(), a.account.as_str()),
+            (Some("é"), "愛莉")
+        );
+
+        for cut_short in ["é", "otpauth:/é", "otpauth://totp/é", "otpauth://é/é%3"] {
+            assert!(OtpAuth::parse(cut_short).is_err());
+        }
+    }
+
+    #[test]
     fn unknown_parameters_are_ignored() {
         // Issuers add their own; refusing the account over one would be worse.
         let a = OtpAuth::parse("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&image=https%3A%2F%2Fa.b")
@@ -399,7 +433,7 @@ mod tests {
         assert_eq!(decode_base32("JBSW Y3DP EHPK 3PXP").unwrap(), canonical);
         assert_eq!(decode_base32("JBSW-Y3DP-EHPK-3PXP").unwrap(), canonical);
         assert_eq!(decode_base32("JBSWY3DPEHPK3PXP====").unwrap(), canonical);
-        assert_eq!(canonical, b"Hello!\xDE\xAD\xBE\xEF");
+        assert_eq!(&canonical[..], b"Hello!\xDE\xAD\xBE\xEF");
     }
 
     #[test]

@@ -35,9 +35,15 @@ use std::collections::BTreeMap;
 
 use zeroize::Zeroizing;
 
-use super::uri::OtpAuth;
+use super::uri::{after_scheme, OtpAuth};
 use super::{Algorithm, OtpKind, OtpParams};
-use crate::i18n;
+use crate::{i18n, text};
+
+pub const SCHEME: &str = "otpauth-migration://";
+
+/// Google puts ten accounts in each part, so that nobody ever gets near this.
+/// The number comes out of a picture that anyone could have drawn.
+const MOST_PARTS: i32 = 1000;
 
 #[derive(Debug)]
 pub enum MigrationError {
@@ -101,13 +107,8 @@ impl std::fmt::Debug for MigrationPayload {
 
 /// Parses one `otpauth-migration://` URI.
 pub fn parse(uri: &str) -> Result<MigrationPayload, MigrationError> {
-    let uri = uri.trim();
-    const SCHEME: &str = "otpauth-migration://";
-    if uri.len() < SCHEME.len() || !uri[..SCHEME.len()].eq_ignore_ascii_case(SCHEME) {
-        return Err(MigrationError::NotMigration);
-    }
-
-    let query = uri.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let rest = after_scheme(uri.trim(), SCHEME).ok_or(MigrationError::NotMigration)?;
+    let query = rest.split_once('?').map(|(_, q)| q).unwrap_or("");
     let mut data: Option<String> = None;
     for pair in query.split('&').filter(|p| !p.is_empty()) {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
@@ -157,6 +158,9 @@ fn decode_payload(bytes: &[u8]) -> Result<MigrationPayload, MigrationError> {
         }
     }
 
+    if batch_size > MOST_PARTS {
+        return Err(MigrationError::Malformed);
+    }
     Ok(MigrationPayload {
         accounts,
         batch_size: batch_size.max(1),
@@ -191,7 +195,7 @@ fn decode_account(bytes: &[u8]) -> Result<OtpAuth, MigrationError> {
     let display = if name.is_empty() {
         "<unnamed>".to_string()
     } else {
-        name.clone()
+        text::clean(&name).into_owned()
     };
 
     if secret.is_empty() {
@@ -266,7 +270,9 @@ impl BatchCollector {
         match self.batch_id {
             // Mixing two exports would produce a plausible-looking but
             // arbitrary subset, so reject rather than merge.
-            Some(id) if id != payload.batch_id => return Err(MigrationError::MixedBatches),
+            Some(id) if id != payload.batch_id || self.batch_size != payload.batch_size => {
+                return Err(MigrationError::MixedBatches)
+            }
             Some(_) => {}
             None => {
                 self.batch_id = Some(payload.batch_id);
@@ -629,6 +635,14 @@ mod tests {
     }
 
     #[test]
+    fn a_ridiculous_number_of_parts_is_refused() {
+        // Keeping track of them all would take more memory than there is.
+        let uri = encode_payload(&[Acct::default()], i32::MAX, 0, 1);
+        assert!(matches!(parse(&uri), Err(MigrationError::Malformed)));
+        assert!(parse(&encode_payload(&[Acct::default()], MOST_PARTS, 0, 1)).is_ok());
+    }
+
+    #[test]
     fn md5_accounts_are_reported_by_name() {
         let uri = encode_payload(
             &[Acct {
@@ -675,6 +689,8 @@ mod tests {
             Err(MigrationError::MissingData)
         ));
         assert!(parse("otpauth-migration://offline?data=!!!!").is_err());
+        assert!(parse("otpauth-migration:/é").is_err());
+        assert!(parse("otpauth-migration://é?data=é").is_err());
         // Truncated length-delimited field: must error, not index out of bounds.
         assert!(matches!(
             decode_payload(&[0x0a, 0x7f]),

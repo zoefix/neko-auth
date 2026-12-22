@@ -3,10 +3,12 @@
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::{self, Language};
+use crate::tui::Appearance;
+use crate::{files, paths};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -20,7 +22,7 @@ pub struct Config {
     // Settings that older versions wrote and this one no longer has. They are
     // still parsed, because `deny_unknown_fields` would otherwise refuse the
     // whole file — locking someone out of their own vault over a setting that
-    // does not exist any more. Neither is written back out.
+    // does not exist any more. None of them is written back out.
     //
     // `group_digits`: codes were once printed as `123 456`. Selecting one with
     // the mouse copied the space too, which had to be stripped by hand before
@@ -29,20 +31,23 @@ pub struct Config {
     // `update_repo`: pointed `update` at a GitHub repository. The program no
     // longer updates itself and no longer opens a socket at all; upgrading is
     // the install script's job.
+    //
+    // `keep_scrollback`: ran the session on the ordinary screen, so that its
+    // output stayed in the scrollback. There is no such output any more: the
+    // panel draws over itself, and takes the whole screen to do it.
     #[serde(default, rename = "group_digits", skip_serializing)]
     _obsolete_group_digits: Option<bool>,
     #[serde(default, rename = "update_repo", skip_serializing)]
     _obsolete_update_repo: Option<String>,
+    #[serde(default, rename = "keep_scrollback", skip_serializing)]
+    _obsolete_keep_scrollback: Option<bool>,
     /// `auto`, `en`, `zh-Hans`, `zh-Hant`, or `ja`.
     pub language: String,
-    /// Leave the session's output in the terminal after `exit`.
-    ///
-    /// Off by default. The interactive session runs on the terminal's
-    /// alternate screen, so issuer and account names — which say which
-    /// services you hold accounts with — do not sit in the scrollback of a
-    /// terminal anyone can later scroll back through. Turning this on keeps
-    /// the old behaviour, and the scrollback with it.
-    pub keep_scrollback: bool,
+    /// `auto`, `dark`, or `light`. What the panel's colours are chosen for;
+    /// `auto` asks the terminal.
+    pub theme: String,
+    /// Fades and other movement in the panel.
+    pub animations: bool,
 
     /// Hide the email as it is typed, the way the password always is.
     ///
@@ -60,10 +65,12 @@ impl Default for Config {
             kdf_profile: "moderate".to_string(),
             _obsolete_group_digits: None,
             _obsolete_update_repo: None,
+            _obsolete_keep_scrollback: None,
             // Follows the locale environment, which is what someone who never
             // opens this file will get.
             language: "auto".to_string(),
-            keep_scrollback: false,
+            theme: "auto".to_string(),
+            animations: true,
             hide_email: false,
         }
     }
@@ -75,20 +82,25 @@ impl Config {
         if !path.exists() {
             return Ok(Config::default());
         }
-        let text = std::fs::read_to_string(path)
-            .with_context(|| crate::i18n::err_cannot_read(&path.display().to_string()))?;
-        toml::from_str(&text).with_context(|| i18n::err_config_invalid(&path.display().to_string()))
+        let shown = path.display().to_string();
+        let bytes = files::read(path)?;
+        let text =
+            std::str::from_utf8(&bytes).map_err(|_| anyhow!("{}", i18n::err_not_text(&shown)))?;
+        toml::from_str(text).with_context(|| i18n::err_config_invalid(&shown))
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
-            crate::paths::ensure_private_dir(parent)?;
-        }
-        let text = toml::to_string_pretty(self)?;
-        std::fs::write(path, text)
-            .with_context(|| i18n::err_cannot_write(&path.display().to_string()))?;
-        crate::paths::restrict_file(path)?;
-        Ok(())
+        paths::make_room_for(path)?;
+        files::write_private(path, toml::to_string_pretty(self)?.as_bytes())
+    }
+
+    /// Changes one setting in the file. It is read again for that, so as not to
+    /// undo what another window has changed since.
+    pub fn change(path: &Path, key: &str, value: &str) -> Result<Self> {
+        let mut config = Config::load(path)?;
+        config.set(key, value)?;
+        config.save(path)?;
+        Ok(config)
     }
 
     pub fn idle_timeout(&self) -> Option<Duration> {
@@ -104,37 +116,45 @@ impl Config {
         i18n::resolve(&self.language)
     }
 
-    pub fn kdf(&self) -> Result<crate::crypto::KdfParams> {
-        crate::crypto::KdfParams::by_name(&self.kdf_profile).with_context(|| {
-            format!(
-                "unknown kdf_profile `{}` (expected interactive, moderate, or paranoid)",
-                self.kdf_profile
-            )
-        })
+    /// A theme nobody has heard of is only a matter of taste, so it is not
+    /// worth refusing to start over.
+    pub fn appearance(&self) -> Appearance {
+        Appearance::parse(&self.theme).unwrap_or_default()
     }
 
-    /// Applies a `key = value` edit from the `config` command.
+    pub fn kdf(&self) -> Result<crate::crypto::KdfParams> {
+        crate::crypto::KdfParams::by_name(&self.kdf_profile)
+            .with_context(|| i18n::unknown_kdf_profile(&self.kdf_profile))
+    }
+
+    /// Applies a `key = value` edit.
     pub fn set(&mut self, key: &str, value: &str) -> Result<()> {
         match key {
-            "idle_lock_seconds" => self.idle_lock_seconds = value.parse()?,
-            "clipboard_clear_seconds" => self.clipboard_clear_seconds = value.parse()?,
+            "idle_lock_seconds" => self.idle_lock_seconds = seconds(value)?,
+            "clipboard_clear_seconds" => self.clipboard_clear_seconds = seconds(value)?,
             "kdf_profile" => {
                 crate::crypto::KdfParams::by_name(value)
                     .with_context(|| i18n::unknown_kdf_profile(value))?;
                 self.kdf_profile = value.to_string();
             }
-            "language" => {
-                let language = parse_language_setting(value)?;
-                self.language = value.trim().to_string();
-                // Applied immediately, so the confirmation that follows is
-                // already in the language just chosen.
-                i18n::set_current(language);
+            "language" => self.language = language_code(value)?.to_string(),
+            "hide_email" => self.hide_email = switch(value)?,
+            "theme" => {
+                let theme = Appearance::parse(value).with_context(|| i18n::unknown_theme(value))?;
+                self.theme = theme.code().to_string();
             }
-            "hide_email" => self.hide_email = value.parse()?,
-            "keep_scrollback" => self.keep_scrollback = value.parse()?,
-            other => anyhow::bail!("{}", i18n::unknown_setting(other)),
+            "animations" => self.animations = switch(value)?,
+            other => bail!("{}", i18n::unknown_setting(other)),
         }
         Ok(())
+    }
+
+    /// What a setting is set to, if there is one of this name.
+    pub fn get(&self, key: &str) -> Option<String> {
+        let mut entries = self.entries().into_iter();
+        entries
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value)
     }
 
     pub fn entries(&self) -> Vec<(&'static str, String)> {
@@ -147,24 +167,38 @@ impl Config {
             ("kdf_profile", self.kdf_profile.clone()),
             ("language", self.language.clone()),
             ("hide_email", self.hide_email.to_string()),
-            ("keep_scrollback", self.keep_scrollback.to_string()),
+            ("theme", self.theme.clone()),
+            ("animations", self.animations.to_string()),
         ]
     }
 }
 
-/// Accepts `auto` alongside the language tags.
-pub fn parse_language_setting(value: &str) -> Result<Language> {
-    if value.trim().eq_ignore_ascii_case("auto") {
-        return Ok(Language::from_environment().unwrap_or_default());
+/// How a language is written in the config file, whatever name it goes by in
+/// `value`. That may also be `auto`.
+pub fn language_code(value: &str) -> Result<&'static str> {
+    const AUTO: &str = "auto";
+    if value.trim().eq_ignore_ascii_case(AUTO) {
+        return Ok(AUTO);
     }
-    Language::parse(value).with_context(|| {
-        let known = Language::ALL
-            .iter()
-            .map(|l| l.code())
-            .collect::<Vec<_>>()
-            .join(", ");
-        i18n::unknown_language(value, &known)
-    })
+    let language = Language::parse(value).with_context(|| {
+        let known = Language::ALL.map(Language::code);
+        let known = [&[AUTO], &known[..]].concat();
+        i18n::unknown_language(value, &known.join(&i18n::between_items()))
+    })?;
+    Ok(language.code())
+}
+
+fn seconds(value: &str) -> Result<u64> {
+    let number = value.trim().parse().ok();
+    number.with_context(|| i18n::not_a_number(value))
+}
+
+fn switch(value: &str) -> Result<bool> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "true" | "on" | "yes" | "1" => Ok(true),
+        "false" | "off" | "no" | "0" => Ok(false),
+        _ => bail!("{}", i18n::not_a_switch(value)),
+    }
 }
 
 #[cfg(test)]
@@ -218,38 +252,55 @@ mod tests {
     }
 
     #[test]
-    fn the_language_setting_accepts_tags_and_auto() {
-        assert_eq!(
-            parse_language_setting("zh-Hant").unwrap(),
-            Language::TraditionalChinese
-        );
-        assert_eq!(parse_language_setting("ja").unwrap(), Language::Japanese);
-        // `auto` resolves against the environment and must never fail.
-        assert!(parse_language_setting("auto").is_ok());
-        assert!(parse_language_setting("klingon").is_err());
+    fn a_language_is_written_down_by_its_proper_name() {
+        for (value, code) in [
+            ("zh-Hant", "zh-Hant"),
+            ("zh_TW.UTF-8", "zh-Hant"),
+            (" zh-CN ", "zh-Hans"),
+            ("JA", "ja"),
+            ("Auto", "auto"),
+        ] {
+            assert_eq!(language_code(value).unwrap(), code, "{value}");
+        }
+        let error = language_code("klingon").unwrap_err().to_string();
+        assert!(error.contains("zh-Hans"), "{error}");
+        assert!(error.contains("auto"), "{error}");
+    }
+
+    #[test]
+    fn a_switch_can_be_thrown_in_several_ways() {
+        let mut cfg = Config::default();
+        for (value, on) in [("off", false), ("Yes", true), ("0", false), ("true", true)] {
+            cfg.set("animations", value).unwrap();
+            assert_eq!(cfg.animations, on, "{value}");
+        }
+        let error = cfg.set("animations", "maybe").unwrap_err().to_string();
+        assert!(error.contains("maybe"), "{error}");
     }
 
     #[test]
     fn a_config_written_by_an_older_version_still_loads() {
-        // `group_digits` and `update_repo` are gone, and deny_unknown_fields
-        // would otherwise refuse the file outright — locking the user out of
-        // their own vault over settings that no longer exist.
+        // These settings are gone, and deny_unknown_fields would otherwise
+        // refuse the file outright — locking the user out of their own vault
+        // over settings that no longer exist.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         std::fs::write(
             &path,
             "idle_lock_seconds = 300\ngroup_digits = true\n\
-             update_repo = \"zoefix/neko-auth\"\nlanguage = \"ja\"\n",
+             update_repo = \"zoefix/neko-auth\"\nkeep_scrollback = true\n\
+             language = \"ja\"\n",
         )
         .unwrap();
 
         let cfg = Config::load(&path).unwrap();
         assert_eq!(cfg.language, "ja");
-        // And neither is written back out.
+        // And none is written back out.
         cfg.save(&path).unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
         assert!(!written.contains("group_digits"));
         assert!(!written.contains("update_repo"));
+        assert!(!written.contains("keep_scrollback"));
     }
 
     #[test]
@@ -263,6 +314,18 @@ mod tests {
             .clone()
             .set("update_repo", "someone/their-fork")
             .is_err());
+    }
+
+    #[test]
+    fn a_theme_is_checked_when_set_but_never_stops_the_program() {
+        let mut cfg = Config::default();
+        cfg.set("theme", "Light").unwrap();
+        assert_eq!(cfg.theme, "light");
+        assert!(cfg.set("theme", "sepia").is_err());
+        assert_eq!(cfg.appearance(), Appearance::Light);
+
+        cfg.theme = "sepia".to_string();
+        assert_eq!(cfg.appearance(), Appearance::Auto);
     }
 
     #[test]

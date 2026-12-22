@@ -5,11 +5,14 @@
 //! malicious database file, and every number read out of it feeds something
 //! that allocates.
 
-use anyhow::{anyhow, bail, Context, Result};
-use rusqlite::{config::DbConfig, Connection};
+use std::fs::OpenOptions;
+use std::path::Path;
 
-use crate::crypto::{KdfParams, FORMAT_VERSION, SALT_LEN};
-use crate::i18n;
+use anyhow::{anyhow, bail, Context, Result};
+use rusqlite::{config::DbConfig, Connection, ErrorCode};
+
+use crate::crypto::{Aad, KdfParams, FORMAT_VERSION, SALT_LEN};
+use crate::{files, i18n};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -43,11 +46,37 @@ CREATE TABLE accounts (
 const EXPECTED_OBJECTS: &[(&str, &str)] = &[("table", "vault_meta"), ("table", "accounts")];
 
 /// Opens a connection and applies the hardening pragmas.
-pub fn open(path: &std::path::Path) -> Result<Connection> {
+pub fn open(path: &Path) -> Result<Connection> {
+    let shown = || path.display().to_string();
     let conn = Connection::open(path)
-        .with_context(|| i18n::err_cannot_open(&path.display().to_string()))?;
-    configure(&conn)?;
+        .map_err(|error| reason(path, error))
+        .with_context(|| i18n::err_cannot_open(&shown()))?;
+    configure(&conn).map_err(|error| match error.sqlite_error_code() {
+        Some(ErrorCode::NotADatabase) => anyhow!("{}", i18n::not_a_vault(&shown())),
+        _ => error.into(),
+    })?;
     Ok(conn)
+}
+
+/// SQLite only says that it cannot. The system says why, when it is asked for
+/// the same thing.
+fn reason(path: &Path, error: rusqlite::Error) -> anyhow::Error {
+    let mut options = OpenOptions::new();
+    let same = options.read(true).write(true).create(true).open(path);
+    same.map_or_else(|denied| files::reason_for(path, denied), |_| error.into())
+}
+
+/// Says what went wrong in words, where there are any. SQLite's own are meant
+/// for programmers.
+pub fn in_words(error: anyhow::Error) -> anyhow::Error {
+    let cause = error.downcast_ref::<rusqlite::Error>();
+    let words = match cause.and_then(rusqlite::Error::sqlite_error_code) {
+        Some(ErrorCode::ReadOnly) => i18n::vault_is_read_only(),
+        Some(ErrorCode::DatabaseBusy) => i18n::vault_is_busy(),
+        Some(ErrorCode::DiskFull) => i18n::io_full(),
+        _ => return error,
+    };
+    anyhow!(words)
 }
 
 pub fn open_in_memory() -> Result<Connection> {
@@ -56,7 +85,7 @@ pub fn open_in_memory() -> Result<Connection> {
     Ok(conn)
 }
 
-fn configure(conn: &Connection) -> Result<()> {
+fn configure(conn: &Connection) -> rusqlite::Result<()> {
     // Defensive mode blocks direct writes to schema tables and other
     // footguns that a hostile database file could otherwise reach.
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
@@ -69,8 +98,7 @@ fn configure(conn: &Connection) -> Result<()> {
          PRAGMA secure_delete = ON;
          PRAGMA foreign_keys = ON;
          PRAGMA busy_timeout = 5000;",
-    )?;
-    Ok(())
+    )
 }
 
 /// Switches on write-ahead logging, reporting whether it took effect.
@@ -91,9 +119,23 @@ pub fn checkpoint(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Makes the tables, in a file that is known to be blank.
 pub fn create_schema(conn: &Connection) -> Result<()> {
+    conn.execute_batch("DROP TABLE IF EXISTS vault_meta; DROP TABLE IF EXISTS accounts;")?;
     conn.execute_batch(DDL)?;
     Ok(())
+}
+
+/// Whether there is nothing in the file, or nothing but empty tables of ours.
+/// The first steps used to be saved one by one, so that is what is left where
+/// somebody gave up while the first vault was being made.
+pub fn is_blank(conn: &Connection) -> Result<bool> {
+    let count = |query| conn.query_row(query, [], |row| row.get::<_, i64>(0));
+    if count("SELECT count(*) FROM sqlite_master")? == 0 {
+        return Ok(true);
+    }
+    let rows = "SELECT (SELECT count(*) FROM vault_meta) + (SELECT count(*) FROM accounts)";
+    Ok(validate_schema(conn).is_ok() && count(rows)? == 0)
 }
 
 pub fn is_initialized(conn: &Connection) -> Result<bool> {
@@ -116,7 +158,8 @@ pub fn validate_schema(conn: &Connection) -> Result<()> {
 
     for (kind, name) in &found {
         if !EXPECTED_OBJECTS.iter().any(|(k, n)| k == kind && n == name) {
-            bail!("{}", i18n::err_unexpected_db_object(kind, name));
+            let name = crate::text::clean(name);
+            bail!("{}", i18n::err_unexpected_db_object(kind, &name));
         }
     }
     for (kind, name) in EXPECTED_OBJECTS {
@@ -128,7 +171,7 @@ pub fn validate_schema(conn: &Connection) -> Result<()> {
 }
 
 /// The vault header: everything needed to turn a password into the DEK.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VaultMeta {
     pub format_version: u8,
     pub schema_version: u32,
@@ -212,10 +255,7 @@ impl VaultMeta {
             .map_err(|e| anyhow!("{}", i18n::err_header_kdf(&e.to_string())))?;
 
         if salt.len() != SALT_LEN {
-            bail!(
-                "the vault header has a {}-byte salt; expected {SALT_LEN}",
-                salt.len()
-            );
+            bail!("{}", i18n::err_header_salt(salt.len(), SALT_LEN));
         }
 
         Ok(VaultMeta {
@@ -228,6 +268,17 @@ impl VaultMeta {
             vault_serial: serial.max(0) as u64,
             vault_mac: mac,
         })
+    }
+
+    /// What the wrapped key is tied to.
+    pub fn aad(&self) -> Aad {
+        Aad::dek_wrap(
+            self.format_version,
+            self.schema_version,
+            &self.kdf,
+            &self.salt,
+            self.dek_generation,
+        )
     }
 
     pub fn insert(&self, conn: &Connection) -> Result<()> {

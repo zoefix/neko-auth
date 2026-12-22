@@ -124,7 +124,9 @@ fn deleting_asks_first_and_a_refusal_keeps_the_account() {
         .write_stdin(format!("{}n\n", unlock_input()))
         .assert()
         .success()
-        .stdout(contains("cancelled"));
+        .stdout(contains("cancelled").and(contains("About to delete").not()))
+        // Next to the question, even if the output is on its way into a file.
+        .stderr(contains("About to delete GitHub"));
 
     neko(dir.path())
         .arg("ls")
@@ -215,6 +217,84 @@ fn a_plaintext_export_requires_the_word_to_be_typed() {
     assert!(std::fs::read_to_string(&out)
         .unwrap()
         .contains("otpauth://totp/"));
+}
+
+#[test]
+fn an_export_never_goes_over_the_vault_it_comes_from() {
+    let dir = vault_with_one_account();
+    let vault = dir.path().join("vault.db");
+    for kind in ["encrypted", "plain"] {
+        neko(dir.path())
+            .args(["export", kind, vault.to_str().unwrap()])
+            .write_stdin(format!("{}backup-pass\nbackup-pass\nYES\n", unlock_input()))
+            .assert()
+            .failure()
+            .stderr(contains("that is the vault itself"));
+    }
+    neko(dir.path())
+        .arg("ls")
+        .write_stdin(unlock_input())
+        .assert()
+        .success()
+        .stdout(contains("GitHub"));
+}
+
+#[test]
+fn a_list_is_taken_over_whole_or_not_at_all() {
+    let dir = vault_with_one_account();
+    let list = dir.path().join("accounts.txt");
+    let import = |answers: &str| {
+        neko(dir.path())
+            .args(["import", "file", list.to_str().unwrap()])
+            .write_stdin(format!("{}{answers}", unlock_input()))
+            .assert()
+    };
+    let line = |name: &str| format!("otpauth://totp/{name}?secret={SEED_B32}\n");
+
+    std::fs::write(&list, format!("{}{}nonsense\n", line("one"), line("two"))).unwrap();
+    import("").failure().stderr(contains("line 3"));
+
+    // Asked about the second of the same name, and turned down.
+    std::fs::write(&list, format!("{}{}", line("one"), line("one"))).unwrap();
+    import("n\n")
+        .success()
+        .stderr(contains("in there twice"))
+        .stdout(contains("added 1 account"));
+}
+
+#[test]
+fn a_name_takes_up_one_line_whatever_is_in_it() {
+    let dir = vault_with_one_account();
+    neko(dir.path())
+        .args([
+            "import",
+            "uri",
+            &format!("otpauth://totp/Evil%0ACorp:x%1B%5B2J%0Aerror?secret={SEED_B32}"),
+        ])
+        .write_stdin(unlock_input())
+        .assert()
+        .success();
+    for command in [&["ls"][..], &["show", "evil"], &["get", "evil"]] {
+        neko(dir.path())
+            .args(command)
+            .write_stdin(unlock_input())
+            .assert()
+            .success()
+            .stdout(contains("Evil Corp").and(contains("\x1b").not()));
+    }
+}
+
+#[test]
+fn a_mistyped_key_is_told_what_is_wrong_with_it() {
+    let dir = vault_with_one_account();
+    for (key, complaint) in [("GEZD1NBV", "“1”"), ("GEZDGN", "incomplete")] {
+        neko(dir.path())
+            .arg("add")
+            .write_stdin(format!("{}{key}\n", unlock_input()))
+            .assert()
+            .failure()
+            .stderr(contains(complaint));
+    }
 }
 
 #[test]
@@ -436,7 +516,7 @@ fn the_interface_language_follows_the_locale_and_the_flag() {
         .write_stdin(unlock_input())
         .assert()
         .success()
-        .stdout(contains("發行方").and(contains("帳號")));
+        .stdout(contains("服務").and(contains("帳號")));
 
     // Simplified and traditional must not be the same output.
     neko(dir.path())
@@ -444,7 +524,7 @@ fn the_interface_language_follows_the_locale_and_the_flag() {
         .write_stdin(unlock_input())
         .assert()
         .success()
-        .stdout(contains("发行方").and(contains("帳號").not()));
+        .stdout(contains("服务").and(contains("帳號").not()));
 
     // With no flag, the locale environment decides. LC_ALL and LC_MESSAGES
     // have to be cleared as well: POSIX has them override LANG, CI runners set
@@ -469,7 +549,6 @@ fn the_language_setting_persists_across_runs() {
 
     neko(dir.path())
         .args(["config", "language", "ja"])
-        .write_stdin(unlock_input())
         .assert()
         .success();
 
@@ -737,18 +816,18 @@ fn every_listing_command_is_translated_not_just_some() {
     for (args, expected, must_not_contain) in [
         (
             vec!["ls"],
-            vec!["発行元", "アカウント", "コード"],
-            vec!["ISSUER", "TYPE"],
+            vec!["サービス", "アカウント", "コード"],
+            vec!["SERVICE", "TYPE"],
         ),
         (
             vec!["show", "github"],
-            vec!["項目", "値", "発行元", "作成日時"],
-            vec!["FIELD", "VALUE", "issuer", "created"],
+            vec!["項目", "値", "サービス", "作成日時"],
+            vec!["FIELD", "VALUE", "Service", "Created"],
         ),
         (
             vec!["doctor"],
             vec!["保管庫の状態", "アカウント数", "整合性", "正常"],
-            vec!["Vault health", "accounts", "sqlite integrity", "MISMATCH"],
+            vec!["Vault health", "Accounts", "File integrity", "FAILED"],
         ),
     ] {
         let mut cmd = neko(dir.path());
@@ -819,4 +898,282 @@ fn update_explains_itself_without_a_vault_or_a_password() {
         "command list not found: {listed:?}"
     );
     assert!(!listed.contains(&"update"), "still advertised: {listed:?}");
+}
+
+#[test]
+fn settings_need_neither_a_vault_nor_a_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = |args: &[&str]| {
+        let mut command = neko(dir.path());
+        command.arg("config").args(args).write_stdin("").assert()
+    };
+    config(&["theme"])
+        .success()
+        .stdout(contains("theme = auto"));
+    // What is said is what is in the file, not what was typed.
+    config(&["theme", "Light"])
+        .success()
+        .stdout(contains("theme = light"));
+    config(&["hide_email", "on"])
+        .success()
+        .stdout(contains("hide_email = true"));
+    config(&[]).success().stdout(
+        predicates::str::is_match(r"theme +light")
+            .unwrap()
+            .and(predicates::str::is_match(r"hide_email +true").unwrap()),
+    );
+    config(&["them", "light"])
+        .failure()
+        .stderr(contains("unknown setting `them`"));
+
+    let saved = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
+    assert!(saved.contains("theme = \"light\""), "{saved}");
+    assert!(!dir.path().join("vault.db").exists());
+}
+
+#[test]
+fn a_mistake_in_the_settings_does_not_hide_the_help() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("config.toml"), "them = \"dark\"\n").unwrap();
+    for args in [&["--help"][..], &["--version"], &["config", "--help"]] {
+        neko(dir.path()).args(args).assert().success();
+    }
+    // Anything that depends on them says what is wrong, and where.
+    neko(dir.path())
+        .arg("config")
+        .assert()
+        .failure()
+        .stderr(contains("config.toml").and(contains("them")));
+}
+
+#[test]
+fn a_language_nobody_has_heard_of_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    neko(dir.path())
+        .args(["--lang", "klingon", "config"])
+        .assert()
+        .failure()
+        .stderr(contains("unknown language `klingon`").and(contains("zh-Hant")));
+
+    // By whatever name it was asked for, it is written down by its own.
+    neko(dir.path())
+        .args(["--lang", "zh_TW.UTF-8", "init"])
+        .args(["--kdf-profile", "interactive"])
+        .write_stdin(setup_input())
+        .assert()
+        .success();
+    let saved = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
+    assert!(saved.contains("language = \"zh-Hant\""), "{saved}");
+}
+
+#[test]
+fn without_a_terminal_the_panel_says_so_before_it_asks_for_anything() {
+    let dir = vault_with_one_account();
+    for args in [&[][..], &["watch"], &["watch", "github"]] {
+        neko(dir.path())
+            .args(args)
+            .write_stdin("")
+            .assert()
+            .code(1)
+            .stderr(contains("needs a terminal"));
+    }
+}
+
+#[test]
+fn looking_at_a_list_does_not_use_up_any_codes() {
+    let dir = vault_with_one_account();
+    let link = format!("otpauth://hotp/Bank:me?secret={SEED_B32}&issuer=Bank&counter=1");
+    neko(dir.path())
+        .args(["import", "uri", &link])
+        .write_stdin(unlock_input())
+        .assert()
+        .success();
+    for _ in 0..2 {
+        neko(dir.path())
+            .arg("ls")
+            .write_stdin(unlock_input())
+            .assert()
+            .success()
+            .stdout(contains("••••••").and(contains("287082").not()))
+            .stderr(contains("neko-auth get"));
+    }
+    // The codes of RFC 4226, appendix D, for this very seed.
+    for (code, next) in [("287082", 2), ("359152", 3)] {
+        neko(dir.path())
+            .args(["get", "bank"])
+            .write_stdin(unlock_input())
+            .assert()
+            .success()
+            .stdout(contains(code).and(contains(format!("advanced to {next}"))));
+    }
+}
+
+#[test]
+fn a_damaged_account_can_be_found_left_out_and_deleted() {
+    let dir = vault_with_one_account();
+    let link = format!("otpauth://totp/AWS:root?secret={SEED_B32}&issuer=AWS");
+    neko(dir.path())
+        .args(["import", "uri", &link])
+        .write_stdin(unlock_input())
+        .assert()
+        .success();
+    let run = |args: &[&str], answers: &str| {
+        let mut command = neko(dir.path());
+        command.args(args);
+        command.write_stdin(format!("{}{answers}", unlock_input()));
+        command.assert()
+    };
+
+    // Everything there is to know about it but its name.
+    let conn = rusqlite::Connection::open(dir.path().join("vault.db")).unwrap();
+    let damage = "UPDATE accounts SET ct_params = zeroblob(80)
+                  WHERE uuid = (SELECT uuid FROM accounts LIMIT 1)";
+    assert_eq!(conn.execute(damage, []).unwrap(), 1);
+    drop(conn);
+
+    let listed = run(&["ls"], "").success();
+    let listed = String::from_utf8_lossy(&listed.get_output().stdout).into_owned();
+    let marked = listed.lines().find(|line| line.contains("??????"));
+    let (broken, sound) = match marked.expect(&listed) {
+        line if line.contains("AWS") => ("AWS", "GitHub"),
+        _ => ("GitHub", "AWS"),
+    };
+
+    run(&["get", sound], "").success();
+    for command in ["get", "rename", "reveal"] {
+        run(&[command, broken], "")
+            .failure()
+            .stderr(contains("failed its integrity check"));
+    }
+    // It is not given made-up properties.
+    run(&["show", broken], "")
+        .success()
+        .stdout(contains(broken).and(contains("TOTP").not()));
+    run(&["doctor"], "").success().stdout(contains(broken));
+
+    let backup = dir.path().join("rest.nekobak");
+    run(
+        &["export", "encrypted", backup.to_str().unwrap()],
+        "backup-password\nbackup-password\n",
+    )
+    .success()
+    .stdout(contains("wrote 1 account "))
+    .stderr(contains("left out because of damage").and(contains(broken)));
+
+    run(&["rm", broken], "y\n").success();
+    run(&["doctor"], "")
+        .success()
+        .stdout(contains("every account decrypts correctly"));
+}
+
+#[test]
+fn a_vault_that_was_never_finished_can_be_made_again() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("vault.db"), "").unwrap();
+    neko(dir.path())
+        .arg("ls")
+        .assert()
+        .failure()
+        .stderr(contains("neko-auth init"));
+    neko(dir.path())
+        .args(["init", "--kdf-profile", "interactive"])
+        .write_stdin(setup_input())
+        .assert()
+        .success();
+    neko(dir.path())
+        .arg("ls")
+        .write_stdin(unlock_input())
+        .assert()
+        .success();
+}
+
+#[test]
+fn a_word_in_the_wrong_case_is_told_apart_from_a_change_of_mind() {
+    let dir = vault_with_one_account();
+    for (typed, explained) in [("reveal", true), ("no", false)] {
+        let output = neko(dir.path())
+            .args(["reveal", "github"])
+            .write_stdin(format!("{}{typed}\n", unlock_input()))
+            .assert()
+            .success()
+            .stdout(contains("cancelled").and(contains(SEED_B32).not()));
+        let said = String::from_utf8_lossy(&output.get_output().stderr).into_owned();
+        assert_eq!(said.contains("in capitals"), explained, "{said}");
+    }
+}
+
+#[test]
+fn a_file_that_is_no_vault_is_called_what_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = dir.path().join("notes.txt");
+    std::fs::write(&text, "nothing to do with any of this").unwrap();
+    for (path, reason) in [
+        (text.as_path(), "is not a neko-auth vault"),
+        (dir.path(), "it is a folder"),
+    ] {
+        let vault = path.to_str().unwrap();
+        neko(dir.path())
+            .args(["--vault", vault, "ls"])
+            .assert()
+            .code(1)
+            .stderr(contains(vault).and(contains(reason)));
+    }
+    let kept = std::fs::read_to_string(&text).unwrap();
+    assert_eq!(kept, "nothing to do with any of this");
+}
+
+#[test]
+fn a_vault_given_by_name_alone_belongs_in_the_current_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let here = dir.path().join("here");
+    std::fs::create_dir(&here).unwrap();
+    let run = |args: &[&str], typed: String| {
+        neko(dir.path())
+            .current_dir(&here)
+            .args(["--vault", "my.db"])
+            .args(args)
+            .write_stdin(typed)
+            .assert()
+            .success()
+    };
+
+    run(&["init", "--kdf-profile", "interactive"], setup_input());
+    assert!(here.join("my.db").exists());
+    assert!(!dir.path().join("vault.db").exists());
+    run(&["ls"], unlock_input()).stdout(contains("no accounts yet"));
+}
+
+#[test]
+fn an_account_has_to_be_called_something() {
+    let dir = vault_with_one_account();
+    let add = |answers: &str| {
+        let answers = format!("{}{answers}", unlock_input());
+        neko(dir.path()).arg("add").write_stdin(answers).assert()
+    };
+    add(&format!("{SEED_B32}\n\n\n"))
+        .failure()
+        .stderr(contains("a service, an account, or both"));
+    // A link may well have come without one.
+    add(&format!("otpauth://totp/?secret={SEED_B32}\nBank\n\n"))
+        .success()
+        .stdout(contains("+ Bank"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_vault_that_others_could_read_is_closed_to_them_and_that_is_said_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = vault_with_one_account();
+    let vault = dir.path().join("vault.db");
+    std::fs::set_permissions(&vault, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    let doctor = || {
+        let mut command = neko(dir.path());
+        let output = command.arg("doctor").write_stdin(unlock_input()).assert();
+        String::from_utf8_lossy(&output.success().get_output().stderr).into_owned()
+    };
+    assert_eq!(doctor().matches("read by other users").count(), 1);
+    let mode = std::fs::metadata(&vault).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(doctor().matches("read by other users").count(), 0);
 }

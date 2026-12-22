@@ -1,16 +1,18 @@
 //! Translations.
 //!
-//! Messages live in [`messages`] as one entry per string with all four
-//! languages side by side, so a translation is reviewed in context rather than
-//! by hunting through parallel files. The macro requires every language for
-//! every message, which makes a missing translation a compile error rather
-//! than a string that silently falls back to English.
+//! Messages live in [`messages`] and [`screen`] as one entry per string with
+//! all four languages side by side, so a translation is reviewed in context
+//! rather than by hunting through parallel files. The macro requires every
+//! language for every message, which makes a missing translation a compile
+//! error rather than a string that silently falls back to English.
 
 mod messages;
+mod screen;
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
 pub use messages::*;
+pub use screen::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Language {
@@ -229,6 +231,56 @@ mod tests {
         assert_eq!(Language::SimplifiedChinese.endonym(), "简体中文");
         assert_eq!(Language::TraditionalChinese.endonym(), "繁體中文");
         assert_eq!(Language::Japanese.endonym(), "日本語");
+    }
+
+    /// The macro sees to it that every language is there, but not that they
+    /// all say the same.
+    #[test]
+    fn no_translation_leaves_out_what_the_others_mention() {
+        const TAGS: [&str; 4] = ["en: \"", "zh_hans: \"", "zh_hant: \"", "ja: \""];
+        let mut entries = 0;
+        for source in [include_str!("messages.rs"), include_str!("screen.rs")] {
+            // Checked out on Windows, lines may end the way they do there.
+            let source = source.replace("\r\n", "\n");
+            for entry in source.split("\n    fn ").skip(1) {
+                // The last of a block has nothing to do with what comes after.
+                let entry = entry.split("\n}").next().unwrap();
+                let (head, _) = entry.split_once('\n').unwrap();
+                let Some((name, _)) = head.strip_suffix(" =>").and_then(|h| h.split_once('('))
+                else {
+                    continue; // written out by hand, or a test
+                };
+                let starts = TAGS.map(|tag| {
+                    let found = entry.find(&format!("\n        {tag}"));
+                    found.unwrap_or_else(|| panic!("{name} has no `{tag}`"))
+                });
+                let ends = [starts[1], starts[2], starts[3], entry.len()];
+                let said = std::array::from_fn(|n| &entry[starts[n]..ends[n]]);
+                let [english, others @ ..]: [&str; 4] = said;
+                for other in others {
+                    assert_eq!(mentioned(english), mentioned(other), "{name}");
+                    assert!(!other.contains("@@"), "{name} is not translated");
+                }
+                entries += 1;
+            }
+        }
+        assert!(entries > 400, "only {entries} entries were recognised");
+    }
+
+    /// What is filled in, and what has to be typed exactly as it is.
+    fn mentioned(text: &str) -> std::collections::BTreeSet<&str> {
+        let is_name = |word: &str| {
+            let mut letters = word.chars();
+            !word.is_empty() && letters.all(|c| c.is_ascii_alphabetic() || c == '_')
+        };
+        let filled_in = text.split('{').skip(1).filter_map(|rest| {
+            let name = rest.split('}').next()?;
+            is_name(name).then_some(name)
+        });
+        let words = ["REVEAL", "YES", "otpauth://", "--same-password"];
+        filled_in
+            .chain(words.into_iter().filter(|word| text.contains(word)))
+            .collect()
     }
 
     #[test]

@@ -30,7 +30,6 @@
 //! leave — but it is guarded by a typed confirmation, written owner-only, and
 //! announced loudly.
 
-use std::io::Write;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
@@ -38,13 +37,26 @@ use secrecy::SecretString;
 use zeroize::Zeroizing;
 
 use crate::crypto::{self, Aad, KdfParams, SALT_LEN};
-use crate::i18n;
 use crate::otp::uri::OtpAuth;
 use crate::otp::{Algorithm, OtpKind, OtpParams};
+use crate::{files, i18n};
 
 const MAGIC: &[u8; 8] = b"NEKOBAK1";
 const BACKUP_VERSION: u8 = 1;
 const HEADER_LEN: usize = 8 + 1 + 1 + 4 + 4 + 4 + SALT_LEN;
+
+/// The password does not open the file. Its own type, so that callers can offer
+/// another way in: a backup made with `--same-password` needs the email too.
+#[derive(Debug)]
+pub struct WrongBackupPassword;
+
+impl std::fmt::Display for WrongBackupPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&i18n::wrong_backup_password())
+    }
+}
+
+impl std::error::Error for WrongBackupPassword {}
 
 /// Serialises accounts into an encrypted archive at `path`.
 pub fn write_encrypted(
@@ -64,13 +76,12 @@ pub fn write_encrypted(
     let mut out = Vec::with_capacity(header.len() + sealed.len());
     out.extend_from_slice(&header);
     out.extend_from_slice(&sealed);
-    write_private(path, &out)
+    files::write_private(path, &out)
 }
 
 /// Reads an encrypted archive back.
 pub fn read_encrypted(path: &Path, password: &SecretString) -> Result<Vec<OtpAuth>> {
-    let bytes =
-        std::fs::read(path).with_context(|| i18n::err_cannot_read(&path.display().to_string()))?;
+    let bytes = files::read(path)?;
     if bytes.len() < HEADER_LEN || &bytes[..8] != MAGIC {
         bail!("{}", i18n::not_a_backup(&path.display().to_string()));
     }
@@ -85,10 +96,7 @@ pub fn read_encrypted(path: &Path, password: &SecretString) -> Result<Vec<OtpAut
         );
     }
     if bytes[9] != 0 {
-        bail!(
-            "{} uses an unsupported key-derivation algorithm",
-            path.display()
-        );
+        bail!("{}", i18n::err_backup_kdf(&path.display().to_string()));
     }
 
     let m_cost = u32::from_le_bytes(bytes[10..14].try_into().unwrap());
@@ -108,7 +116,7 @@ pub fn read_encrypted(path: &Path, password: &SecretString) -> Result<Vec<OtpAut
     let aad = Aad::backup(&bytes[..HEADER_LEN]);
 
     let plain = crypto::open_backup(&key, &aad, &bytes[HEADER_LEN..])
-        .map_err(|_| anyhow::anyhow!("{}", i18n::wrong_backup_password()))?;
+        .map_err(|_| anyhow::Error::new(WrongBackupPassword))?;
     decode_entries(&plain)
 }
 
@@ -123,43 +131,7 @@ pub fn write_plaintext(path: &Path, entries: &[OtpAuth]) -> Result<()> {
         text.push_str(&entry.to_uri());
         text.push('\n');
     }
-    write_private(path, text.as_bytes())
-}
-
-/// Writes owner-only, atomically.
-///
-/// The temporary file is created in the destination directory so the rename is
-/// within one filesystem, and `tempfile` creates it 0600 from the start — there
-/// is deliberately no create-then-chmod, which would leave a window in which
-/// the secrets are world-readable.
-fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    if !dir.exists() {
-        std::fs::create_dir_all(dir)?;
-    }
-
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)
-        .with_context(|| i18n::err_cannot_create_temp(&dir.display().to_string()))?;
-    tmp.write_all(bytes)?;
-    tmp.flush()?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(path).map_err(|e| {
-        anyhow::anyhow!(
-            "{}: {}",
-            i18n::err_cannot_write(&path.display().to_string()),
-            e.error
-        )
-    })?;
-
-    // Without fsync on the directory the rename itself may not survive a power
-    // cut, which is the step nearly every implementation omits.
-    #[cfg(unix)]
-    if let Ok(handle) = std::fs::File::open(dir) {
-        let _ = handle.sync_all();
-    }
-
-    crate::paths::restrict_file(path)?;
-    Ok(())
+    files::write_private(path, text.as_bytes())
 }
 
 fn header_bytes(kdf: &KdfParams, salt: &[u8; SALT_LEN]) -> Vec<u8> {
@@ -413,7 +385,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# neko-auth plaintext export"));
 
-        let back = crate::import::collect(&crate::import::read_file(&path).unwrap()).unwrap();
+        let back = crate::import::read_file(&path).unwrap();
         assert_eq!(back.len(), 2);
         assert_eq!(back[0].secret.as_slice(), b"12345678901234567890");
     }

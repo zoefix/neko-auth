@@ -25,12 +25,16 @@ pub mod cli;
 pub mod config;
 pub mod crypto;
 pub mod export;
+pub mod files;
 pub mod i18n;
 pub mod import;
+pub mod moment;
+pub mod ops;
 pub mod otp;
 pub mod paths;
-pub mod repl;
 pub mod secrets;
+pub mod text;
+pub mod tui;
 pub mod ui;
 pub mod vault;
 

@@ -1,11 +1,11 @@
 //! Reading a master password without echoing it, and process-level hardening.
 //!
-//! Built on `crossterm`, which the watch view already requires, rather than on
+//! Built on `crossterm`, which the panel already requires, rather than on
 //! a dedicated password crate. The code that reads the master password should
 //! be code that has actually been read, and this way there is no extra
 //! dependency on the most sensitive input path in the program.
 
-use std::io::{IsTerminal, Write};
+use std::io::{self, IsTerminal, Write};
 
 use anyhow::{bail, Context, Result};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -14,7 +14,7 @@ use secrecy::{ExposeSecret, SecretString};
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::crypto::{normalize_email, Credentials};
-use crate::i18n;
+use crate::{i18n, ui};
 
 /// Refuse absurdly long input rather than growing a buffer we cannot erase.
 const MAX_PASSWORD_LEN: usize = 1024;
@@ -33,10 +33,10 @@ impl std::fmt::Display for Cancelled {
 impl std::error::Error for Cancelled {}
 
 /// Restores cooked mode however the scope is left, including by a panic.
-struct RawModeGuard(bool);
+pub struct RawModeGuard(bool);
 
 impl RawModeGuard {
-    fn enter() -> Result<Self> {
+    pub fn enter() -> Result<Self> {
         let was_raw = terminal::is_raw_mode_enabled().unwrap_or(false);
         if !was_raw {
             terminal::enable_raw_mode().with_context(i18n::err_raw_mode)?;
@@ -71,9 +71,7 @@ pub fn prompt_password(prompt: &str) -> Result<SecretString> {
         return Ok(SecretString::from(trimmed));
     }
 
-    print!("{prompt}");
-    std::io::stdout().flush()?;
-
+    ui::prompt(prompt)?;
     let _guard = RawModeGuard::enter()?;
     let mut buffer = String::with_capacity(MAX_PASSWORD_LEN);
 
@@ -108,7 +106,7 @@ pub fn prompt_password(prompt: &str) -> Result<SecretString> {
     };
 
     drop(_guard);
-    println!();
+    ui::end_prompt()?;
     result?;
 
     Ok(SecretString::from(std::mem::take(&mut buffer)))
@@ -120,7 +118,7 @@ pub fn prompt_new_password(prompt: &str) -> Result<SecretString> {
     if first.expose_secret().chars().count() < MIN_PASSWORD_LEN {
         bail!("{}", i18n::password_too_short(MIN_PASSWORD_LEN));
     }
-    let second = prompt_password(&i18n::init_confirm_password())?;
+    let second = prompt_password(&i18n::prompt_password_again())?;
     if first.expose_secret() != second.expose_secret() {
         bail!("{}", i18n::password_mismatch());
     }
@@ -181,8 +179,13 @@ pub fn prompt_new_credentials(hide_email: bool) -> Result<Credentials> {
 
 /// Reads a visible line of input.
 pub fn prompt_line(prompt: &str) -> Result<String> {
-    print!("{prompt}");
-    std::io::stdout().flush()?;
+    if std::io::stdin().is_terminal() {
+        ui::prompt(prompt)?;
+    }
+    read_line()
+}
+
+fn read_line() -> Result<String> {
     let mut line = String::new();
     if std::io::stdin().read_line(&mut line)? == 0 {
         return Err(anyhow::Error::new(Cancelled));
@@ -190,19 +193,28 @@ pub fn prompt_line(prompt: &str) -> Result<String> {
     Ok(line.trim().to_string())
 }
 
+/// Reads the answer to a question that something depends on.
+fn answer_to(question: &str, hint: &str) -> Result<String> {
+    if std::io::stdin().is_terminal() {
+        ui::question(question, hint)?;
+    }
+    read_line()
+}
+
 /// A y/N confirmation, defaulting to no.
 pub fn confirm(question: &str) -> Result<bool> {
-    let answer = prompt_line(&format!("{question} {} ", i18n::yes_no_hint()))?;
+    let answer = answer_to(question, &i18n::yes_no_hint())?;
     Ok(matches!(answer.to_lowercase().as_str(), "y" | "yes"))
 }
 
 /// Requires the user to type an exact word. Used where a mistake is
 /// irreversible or exposes secrets, and a reflexive `y` should not be enough.
-pub fn confirm_typed(question: &str, expected: &str) -> Result<bool> {
-    if !question.is_empty() {
-        println!("{question}");
+pub fn confirm_typed(expected: &str) -> Result<bool> {
+    let answer = answer_to(&i18n::type_to_continue(expected), "")?;
+    if answer != expected && answer.eq_ignore_ascii_case(expected) {
+        // Somebody who meant it, and should know what was wrong with that.
+        ui::heed(&i18n::type_exactly(expected));
     }
-    let answer = prompt_line(&i18n::type_to_continue(expected))?;
     Ok(answer == expected)
 }
 
@@ -237,15 +249,15 @@ pub fn install_panic_hook() {
     let backtrace_requested = std::env::var_os("RUST_BACKTRACE").is_some();
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        // A panic in the panel would otherwise leave the user staring at a
+        // blank screen with their shell hidden behind it.
+        crate::tui::term::restore();
         let _ = terminal::disable_raw_mode();
-        // A panic on the alternate screen would otherwise leave the user
-        // staring at a blank one with their shell hidden behind it.
-        use crossterm::ExecutableCommand;
-        let _ = std::io::stdout().execute(terminal::LeaveAlternateScreen);
         if backtrace_requested {
             default_hook(info);
         } else {
-            eprintln!("{}", i18n::internal_error());
+            // Not `eprintln`: it panics if there is nobody to tell.
+            let _ = writeln!(io::stderr(), "{}", i18n::internal_error());
         }
     }));
 }

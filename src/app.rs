@@ -1,18 +1,34 @@
-//! Command implementations, shared by the one-shot CLI and the REPL.
+//! The one-shot commands: ask what has to be asked, do it, say what came of it.
 
+use std::collections::HashSet;
+use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use secrecy::SecretString;
 
 use crate::config::Config;
-use crate::crypto::KdfParams;
-use crate::i18n;
+use crate::crypto::{Credentials, KdfParams};
+use crate::export::{self, WrongBackupPassword};
 use crate::otp::uri::OtpAuth;
-use crate::otp::{self, OtpKind, OtpParams};
-use crate::secrets;
-use crate::ui;
-use crate::vault::{Account, Vault, VaultIntegrityWarning};
+use crate::otp::{self, OtpKind};
+use crate::tui::form::Tone;
+use crate::tui::print::{Listed, Shown};
+use crate::ui::Fact;
+use crate::vault::{Account, Contents, Vault, VaultIntegrityWarning};
+use crate::{i18n, ops, paths, secrets, ui};
+
+/// A failure that has already been explained to whoever caused it.
+#[derive(Debug)]
+pub struct Explained;
+
+impl std::fmt::Display for Explained {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&i18n::cancelled())
+    }
+}
+
+impl std::error::Error for Explained {}
 
 pub struct App {
     pub vault: Vault,
@@ -23,95 +39,85 @@ pub struct App {
 impl App {
     /// Creates a vault and takes the user through choosing a master password.
     pub fn init(vault_path: &Path, config: Config, kdf: KdfParams) -> Result<Vault> {
-        if vault_path.exists() {
-            bail!(
-                "{}",
-                i18n::init_already_exists(&vault_path.display().to_string())
-            );
+        if Vault::exists(vault_path) {
+            bail!("{}", i18n::init_already_exists(&ui::path(vault_path)));
         }
 
-        println!("{}", ui::heading(&i18n::init_heading()));
-        println!("  {}", vault_path.display());
-        println!();
+        ui::heading(&i18n::init_heading());
+        ui::note(&ui::path(vault_path));
+        ui::gap();
         // The emphasised word is a separate entry rather than markup inside the
         // sentence, so each language can put the emphasis where it belongs.
         let only = i18n::init_only_word();
-        println!(
-            "{}",
-            i18n::init_only_protection().replacen(&only, &ui::bold(&only), 1)
-        );
-        println!("{}", ui::yellow(&i18n::init_no_recovery()));
-        println!();
-        println!("{}", i18n::init_email_note());
-        println!("{}", ui::yellow(&i18n::init_email_warning()));
-        println!();
-        println!(
-            "{}",
-            ui::dim(&i18n::init_kdf_note(
-                kdf.memory_bytes() / (1024 * 1024),
-                kdf.t_cost()
-            ))
-        );
-        println!();
+        ui::brief(&i18n::init_only_protection().replacen(&only, &ui::stress(&only), 1));
+        ui::heed(&i18n::init_no_recovery());
+        ui::gap();
+        ui::brief(&i18n::init_email_note());
+        ui::heed(&i18n::init_email_warning());
+        ui::gap();
+        ui::note(&i18n::init_kdf_note(
+            kdf.memory_bytes() / (1024 * 1024),
+            kdf.t_cost(),
+        ));
+        ui::gap();
 
         let credentials = secrets::prompt_new_credentials(config.hide_email)?;
-        let vault = Vault::create(vault_path, &credentials, kdf)?;
+        let vault = ui::during(&i18n::creating_vault(), || {
+            Vault::create(vault_path, &credentials, kdf)
+        })?;
+        config.save(&crate::paths::config_path()?)?;
 
+        ui::gap();
+        ui::success(&i18n::init_done());
         if !vault.wal_active {
             ui::warn(&i18n::wal_warning_init());
         }
 
-        config.save(&crate::paths::config_path()?)?;
-        ui::success(&i18n::init_done());
-
         // Show the address back, normalised, exactly as it will have to be
         // typed. It is not stored anywhere, so this is the only moment the
         // user can see what the vault will actually expect.
-        println!();
-        println!(
-            "  {} {}",
-            i18n::field_email(),
-            ui::bold(credentials.email())
-        );
-        println!("{}", ui::yellow(&i18n::init_remember_email()));
+        ui::gap();
+        ui::remember(credentials.email());
         Ok(vault)
     }
 
-    /// Prompts for the master password until the vault opens.
-    ///
-    /// Used both at startup and whenever the idle timer has erased the keys
-    /// mid-session.
-    pub fn unlock_interactively(vault: &mut Vault, hide_email: bool) -> Result<()> {
+    /// Prompts for the master password until the vault opens. It may turn out
+    /// not to be the vault that was last closed, which is for the caller to
+    /// say.
+    pub fn unlock_interactively(
+        vault: &mut Vault,
+        hide_email: bool,
+    ) -> Result<Option<VaultIntegrityWarning>> {
         loop {
             let credentials = secrets::prompt_credentials(hide_email)?;
-            match vault.unlock(&credentials) {
-                Ok(()) => return Ok(()),
-                Err(e) if e.downcast_ref::<VaultIntegrityWarning>().is_some() => {
-                    // The password was right; the vault opened. This is a
-                    // warning about the file's contents, not a failed unlock.
-                    ui::warn(&e.to_string());
-                    return Ok(());
+            match ui::during(&i18n::unlocking(), || vault.unlock(&credentials)) {
+                Ok(()) => return Ok(None),
+                // The password was right; the vault opened. This is a warning
+                // about the file's contents, not a failed unlock.
+                Err(e) if e.is::<VaultIntegrityWarning>() => {
+                    return Ok(Some(VaultIntegrityWarning))
                 }
                 Err(e) => {
                     ui::error(&e.to_string());
                     if !secrets::confirm(&i18n::try_again())? {
-                        return Err(e);
+                        return Err(anyhow::Error::new(Explained));
                     }
                 }
             }
         }
     }
 
-    /// Re-prompts if the vault has been locked since the last command, whether
-    /// by the idle watchdog or by the user.
+    /// Re-prompts if the vault has been locked by the idle watchdog.
     pub fn ensure_unlocked(&mut self) -> Result<()> {
         if self.vault.is_unlocked() {
             self.vault.touch();
             return Ok(());
         }
-        ui::note(&i18n::vault_is_locked());
+        ui::brief(&i18n::vault_is_locked());
         let hide_email = self.config.hide_email;
-        Self::unlock_interactively(&mut self.vault, hide_email)?;
+        if let Some(warning) = Self::unlock_interactively(&mut self.vault, hide_email)? {
+            ui::warn(&warning.to_string());
+        }
         Ok(())
     }
 
@@ -159,7 +165,7 @@ impl App {
             .collect();
 
         if accounts.is_empty() {
-            ui::note(&if needle.is_empty() {
+            ui::tell(&if needle.is_empty() {
                 i18n::no_accounts_yet()
             } else {
                 i18n::no_accounts_match()
@@ -167,136 +173,91 @@ impl App {
             return Ok(());
         }
 
+        // One damaged account must not take the codes of all the others with
+        // it.
         let now = otp::now();
-        let mut unreadable = 0usize;
-        let rows: Vec<Vec<String>> = accounts
+        let codes: Vec<_> = accounts
             .iter()
-            .map(|account| {
-                let code = match self.code_for(account, now) {
-                    Some(code) => ui::cyan(&code),
-                    None => {
-                        unreadable += 1;
-                        ui::red(&"?".repeat(account.params.digits as usize))
-                    }
-                };
-                vec![
-                    account
-                        .issuer
-                        .clone()
-                        .unwrap_or_else(|| ui::dim(&i18n::none_placeholder())),
-                    account.label.clone(),
-                    code,
-                ]
+            .map(|account| ops::code(&self.vault, account, now).ok())
+            .collect();
+        let listed: Vec<Listed<'_>> = accounts
+            .iter()
+            .zip(&codes)
+            .map(|(account, code)| Listed {
+                account,
+                code: match (code, account.params.kind) {
+                    (None, _) => Shown::Damaged,
+                    (Some(_), OtpKind::Hotp { .. }) => Shown::Covered,
+                    (Some(code), OtpKind::Totp { .. }) => Shown::Digits(code),
+                },
             })
             .collect();
+        ui::listing(&listed, now);
 
-        print!(
-            "{}",
-            ui::table(
-                &[
-                    &i18n::column_issuer(),
-                    &i18n::column_account(),
-                    &i18n::column_code(),
-                ],
-                &rows
-            )
-        );
-
-        // The countdown goes in the footer rather than a fourth column, and
-        // only when every account shown shares one period — with mixed periods
-        // a single number would be wrong for some of the rows.
-        let mut periods = accounts.iter().filter_map(|a| match a.params.kind {
-            OtpKind::Totp { period } => Some(period),
-            OtpKind::Hotp { .. } => None,
-        });
-        let shared = periods.next().filter(|first| periods.all(|p| p == *first));
-
-        let count = i18n::account_count(accounts.len());
-        match shared {
-            Some(period) => println!(
-                "{}",
-                ui::dim(&format!(
-                    "{count} · {}",
-                    i18n::refreshes_in(otp::seconds_remaining(now, period))
-                ))
-            ),
-            None => println!("{}", ui::dim(&count)),
-        }
-
-        if unreadable > 0 {
+        if codes.iter().any(Option::is_none) {
             ui::warn(&i18n::some_codes_unreadable());
+        }
+        if listed.iter().any(|entry| entry.code == Shown::Covered) {
+            ui::hint(&i18n::some_codes_covered());
         }
         Ok(())
     }
 
-    /// The current code for one account, or `None` if its secret will not
-    /// decrypt.
-    ///
-    /// Listing must survive a damaged row: naming the one bad account while
-    /// every other code still works is the whole practical payoff of
-    /// encrypting field by field, and it would be thrown away by letting one
-    /// failure abort the listing.
-    ///
-    /// Counter-based accounts are shown without advancing the counter. Listing
-    /// is not using a code, and silently consuming one on every `ls` would
-    /// desynchronise the account from the server.
-    fn code_for(&self, account: &Account, now: u64) -> Option<String> {
-        let secret = self.vault.secret_of(account).ok()?;
-        let code = otp::generate(&secret, &account.params, now).ok()?;
-        Some(code.as_str().to_string())
-    }
-
-    pub fn get(&mut self, needle: &str, copy: bool, block: bool) -> Result<()> {
+    pub fn get(&mut self, needle: &str, copy: bool) -> Result<()> {
         self.ensure_unlocked()?;
-        let account = self.resolve(needle)?;
-        let secret = self.vault.secret_of(&account)?;
-        let code = otp::generate(&secret, &account.params, otp::now())?;
-        drop(secret);
-
-        let shown = code.as_str().to_string();
-
-        println!("{}", ui::bold(&account.display()));
-        match account.params.kind {
-            OtpKind::Totp { period } => {
-                let remaining = otp::seconds_remaining(otp::now(), period);
-                println!(
-                    "  {}   {} {}",
-                    ui::cyan(&shown),
-                    ui::countdown_bar(remaining, period, 12),
-                    ui::dim(&i18n::seconds_left(remaining))
-                );
+        let mut account = self.resolve(needle)?;
+        let now = otp::now();
+        let code = match account.params.kind {
+            OtpKind::Totp { .. } => ops::code(&self.vault, &account, now)?,
+            OtpKind::Hotp { .. } => {
+                let (counter, code) = ops::use_counter(&mut self.vault, &account)?;
+                account.params.kind = OtpKind::Hotp { counter };
+                code
             }
-            OtpKind::Hotp { counter } => {
-                println!(
-                    "  {}   {}",
-                    ui::cyan(&shown),
-                    ui::dim(&format!("counter {counter}"))
-                );
-                let next = self.vault.bump_counter(&account)?;
-                ui::note(&format!("counter advanced to {next}"));
-            }
+        };
+        let shown = Listed {
+            account: &account,
+            code: Shown::Digits(&code),
+        };
+        ui::code(&shown, now);
+        if let OtpKind::Hotp { counter } = account.params.kind {
+            ui::note(&i18n::counter_advanced(counter.saturating_add(1)));
         }
 
         if copy {
-            self.copy_code(code.as_str(), block)?;
+            self.copy_code(&code)?;
         }
         Ok(())
     }
 
     #[cfg(feature = "clipboard")]
-    fn copy_code(&self, code: &str, block: bool) -> Result<()> {
+    fn copy_code(&self, code: &str) -> Result<()> {
+        use crate::clipboard;
+
+        // The clipboard of this machine is no use to anyone who is elsewhere.
+        if clipboard::is_remote() {
+            clipboard::copy_by_terminal(code).with_context(i18n::err_clipboard_unavailable)?;
+            ui::success(&i18n::copied_by_terminal());
+            return Ok(());
+        }
+
         let timeout = self.config.clipboard_timeout();
-        crate::clipboard::copy_transient(code, timeout, block)?;
-        match timeout {
-            Some(t) if block => ui::note(&i18n::copied_cleared_after(t.as_secs())),
-            Some(t) => ui::note(&i18n::copied_clears_in(t.as_secs())),
-            None => ui::note(&i18n::copied()),
+        let mut waited = false;
+        clipboard::copy_and_leave(code, timeout, |left| {
+            ui::success(&i18n::copied_clears_in(left.as_secs()));
+            waited = true;
+        })?;
+        if !waited {
+            ui::success(&match timeout {
+                Some(left) => i18n::copied_clears_in(left.as_secs()),
+                None => i18n::copied(),
+            });
         }
         Ok(())
     }
 
     #[cfg(not(feature = "clipboard"))]
-    fn copy_code(&self, _code: &str, _block: bool) -> Result<()> {
+    fn copy_code(&self, _code: &str) -> Result<()> {
         bail!("{}", i18n::no_clipboard_support())
     }
 
@@ -308,7 +269,7 @@ impl App {
     pub fn add(&mut self) -> Result<()> {
         self.ensure_unlocked()?;
 
-        println!("{}", i18n::add_intro());
+        ui::brief(&i18n::add_intro());
         let input = secrets::prompt_password(&i18n::prompt_secret_or_uri())?;
         let entry = self.build_entry(&input)?;
 
@@ -322,19 +283,22 @@ impl App {
             bail!("{}", i18n::nothing_entered());
         }
 
-        if text.to_ascii_lowercase().starts_with("otpauth://") {
-            return OtpAuth::parse(text).map_err(Into::into);
+        if otp::uri::after_scheme(text, otp::uri::SCHEME).is_some() {
+            let mut entry = OtpAuth::parse(text)?;
+            if ops::format_name(&entry).is_empty() {
+                (entry.issuer, entry.account) = ask_for_a_name()?;
+            }
+            return Ok(entry);
         }
 
         // A plain Base32 secret. Plenty of sites offer only this, with no QR
         // code, so the rest of the parameters are asked for with the standard
-        // defaults pre-filled.
-        let secret = crate::otp::uri::decode_base32(text).with_context(i18n::not_uri_or_base32)?;
+        // defaults pre-filled. Checked first, before anyone answers them all.
+        otp::uri::decode_base32(text)?;
 
-        let issuer = secrets::prompt_line(&i18n::prompt_issuer_example())?;
-        let label = secrets::prompt_line(&i18n::prompt_account_example())?;
-        let digits = prompt_number(&i18n::prompt_digits(), 6)?;
-        let period = prompt_number(&i18n::prompt_period(), 30)?;
+        let (issuer, label) = ask_for_a_name()?;
+        let digits = prompt_number(i18n::prompt_digits, 6)?;
+        let period = prompt_number(i18n::prompt_period, 30)?;
         let algorithm_text = secrets::prompt_line(&i18n::prompt_algorithm())?;
         let algorithm = if algorithm_text.is_empty() {
             otp::Algorithm::Sha1
@@ -343,19 +307,8 @@ impl App {
                 .with_context(|| i18n::unknown_algorithm(&algorithm_text))?
         };
 
-        let params = OtpParams {
-            algorithm,
-            digits,
-            kind: OtpKind::Totp { period },
-        };
-        params.validate()?;
-
-        Ok(OtpAuth {
-            issuer: (!issuer.is_empty()).then_some(issuer),
-            account: label,
-            secret: zeroize::Zeroizing::new(secret),
-            params,
-        })
+        let issuer = issuer.unwrap_or_default();
+        ops::manual_entry(text, &issuer, &label, algorithm, digits, period)
     }
 
     pub fn import_uri(&mut self, uri: Option<&str>) -> Result<()> {
@@ -379,7 +332,9 @@ impl App {
         if paths.is_empty() {
             bail!("{}", i18n::give_an_image());
         }
-        let decoded = crate::import::qr::decode_files(paths)?;
+        let decoded = ui::during(&i18n::reading_images(), || {
+            crate::import::qr::decode_files(paths)
+        })?;
         ui::note(&i18n::read_qr_codes(decoded.len(), paths.len()));
         let entries = crate::import::collect(&decoded)?;
         self.store(&entries)
@@ -392,7 +347,7 @@ impl App {
 
     pub fn import_file(&mut self, path: &Path) -> Result<()> {
         self.ensure_unlocked()?;
-        let entries = crate::import::collect(&crate::import::read_file(path)?)?;
+        let entries = crate::import::read_file(path)?;
         self.store(&entries)
     }
 
@@ -403,62 +358,67 @@ impl App {
         }
 
         let existing = self.vault.list()?;
-        let mut added = 0;
+        let mut seen = HashSet::new();
+        let mut wanted = Vec::new();
         for entry in entries {
-            let duplicate = existing.iter().any(|a| {
-                a.issuer.as_deref().unwrap_or("") == entry.issuer.as_deref().unwrap_or("")
-                    && a.label == entry.account
-            });
-            let name = format_name(entry);
-
-            if duplicate {
-                ui::warn(&i18n::already_in_vault(&name));
+            let is_first = seen.insert((&entry.issuer, &entry.account));
+            let name = ops::format_name(entry);
+            let objection = if ops::is_duplicate(&existing, entry) {
+                Some(i18n::already_in_vault(&name))
+            } else {
+                (!is_first).then(|| i18n::listed_twice(&name))
+            };
+            if let Some(objection) = objection {
+                ui::warn(&objection);
                 if !secrets::confirm(&i18n::add_anyway())? {
                     continue;
                 }
             }
-
-            self.vault.add(entry, None)?;
-            println!("  {} {name}", ui::green("+"));
-            added += 1;
+            wanted.push(entry);
         }
 
-        if added == 0 {
-            ui::note(&i18n::nothing_added());
-        } else {
-            ui::success(&i18n::added_accounts(added));
-            ui::note(&i18n::back_up_reminder());
+        if wanted.is_empty() {
+            ui::tell(&i18n::nothing_added());
+            return Ok(());
         }
+        // Only once everything has been decided, so that whoever gives up half
+        // way through is left with what they had.
+        self.vault.add_all(&wanted)?;
+        for entry in &wanted {
+            ui::added(&ops::format_name(entry));
+        }
+        ui::success(&i18n::added_accounts(wanted.len()));
+        ui::note(&i18n::back_up_reminder());
         Ok(())
     }
 
     pub fn remove(&mut self, needle: &str) -> Result<()> {
         self.ensure_unlocked()?;
         let account = self.resolve(needle)?;
-        println!("{}", i18n::about_to_delete(&ui::bold(&account.display())));
+        let name = account.display();
+        ui::brief(&i18n::about_to_delete(&ui::stress(&name)));
         ui::warn(&i18n::delete_lockout_warning());
         if !secrets::confirm(&i18n::delete_confirm())? {
-            ui::note(&i18n::cancelled());
+            ui::tell(&i18n::cancelled());
             return Ok(());
         }
         self.vault.delete(&account)?;
-        ui::success(&i18n::deleted(&account.display()));
+        ui::success(&i18n::deleted(&name));
         Ok(())
     }
 
     pub fn rename(&mut self, needle: &str) -> Result<()> {
         self.ensure_unlocked()?;
         let account = self.resolve(needle)?;
-        println!(
-            "Renaming {}. Leave a field empty to keep it.",
-            ui::bold(&account.display())
-        );
+        if account.damaged {
+            bail!("{}", i18n::account_integrity_failed(&account.display()));
+        }
+        ui::brief(&i18n::rename_intro(&ui::stress(&account.display())));
 
-        let issuer_input = secrets::prompt_line(&format!(
-            "Issuer [{}]: ",
-            account.issuer.as_deref().unwrap_or("-")
+        let issuer_input = secrets::prompt_line(&i18n::prompt_issuer_default(
+            account.issuer.as_deref().unwrap_or("-"),
         ))?;
-        let label_input = secrets::prompt_line(&format!("Account [{}]: ", account.label))?;
+        let label_input = secrets::prompt_line(&i18n::prompt_account_default(&account.label))?;
 
         let issuer = if issuer_input.is_empty() {
             account.issuer.clone()
@@ -479,27 +439,27 @@ impl App {
     pub fn show(&mut self, needle: &str) -> Result<()> {
         self.ensure_unlocked()?;
         let account = self.resolve(needle)?;
-        println!("{}", ui::heading(&account.display()));
-        let dash = i18n::none_placeholder();
-        let rows = vec![
-            vec![
-                i18n::field_issuer(),
-                account.issuer.clone().unwrap_or_else(|| dash.clone()),
-            ],
-            vec![i18n::field_account(), account.label.clone()],
-            vec![i18n::field_type(), describe_params(&account.params)],
-            vec![i18n::field_created(), format_time(account.created_at)],
-            vec![i18n::field_updated(), format_time(account.updated_at)],
-            vec![
-                i18n::field_notes(),
-                account.notes.clone().unwrap_or_else(|| dash.clone()),
-            ],
+        let or_dash = |text: Option<&String>| text.cloned().unwrap_or_else(i18n::none_placeholder);
+        let mut facts = vec![
+            Fact::new(i18n::field_issuer(), or_dash(account.issuer.as_ref())),
+            Fact::new(i18n::field_account(), account.label.as_str()),
         ];
-        print!(
-            "{}",
-            ui::table(&[&i18n::column_field(), &i18n::column_value()], &rows)
-        );
-        ui::note(&i18n::secret_not_shown());
+        if !account.damaged {
+            let params = ops::describe_params(&account.params);
+            facts.extend([
+                Fact::new(i18n::field_type(), params),
+                Fact::new(i18n::field_created(), ops::format_time(account.created_at)),
+                Fact::new(i18n::field_updated(), ops::format_time(account.updated_at)),
+                Fact::new(i18n::field_notes(), or_dash(account.notes.as_ref())),
+            ]);
+        }
+        let headers = [i18n::column_field(), i18n::column_value()];
+        ui::facts(&account.display(), Some(headers), &facts);
+        if account.damaged {
+            ui::warn(&i18n::account_integrity_failed(&account.display()));
+        } else {
+            ui::note(&i18n::secret_not_shown());
+        }
         Ok(())
     }
 
@@ -507,13 +467,15 @@ impl App {
     pub fn reveal(&mut self, needle: &str) -> Result<()> {
         self.ensure_unlocked()?;
         let account = self.resolve(needle)?;
+        // Nobody should have to insist on something that cannot be done.
+        self.vault.secret_of(&account)?;
 
         ui::warn(&i18n::reveal_warning(&account.display()));
         // The word typed to confirm stays "REVEAL" in every language: it is a
         // fixed token, and a translated one would be a new way to mistype an
         // irreversible action.
-        if !secrets::confirm_typed("", "REVEAL")? {
-            ui::note(&i18n::cancelled());
+        if !secrets::confirm_typed("REVEAL")? {
+            ui::tell(&i18n::cancelled());
             return Ok(());
         }
 
@@ -524,61 +486,87 @@ impl App {
             secret,
             params: account.params,
         };
-        println!("{}", entry.to_uri().as_str());
+        ui::gap();
+        ui::raw(entry.to_uri().as_str());
         Ok(())
+    }
+
+    /// Everything there is to export, unless it is about to be written over
+    /// the very thing it comes from.
+    fn contents_for(&self, path: &Path) -> Result<Contents> {
+        if paths::is_vault(path, self.vault.path()) {
+            bail!("{}", i18n::export_over_vault());
+        }
+        let contents = self.vault.export_entries()?;
+        if let Some(objection) = ops::nothing_in(&contents) {
+            bail!("{objection}");
+        }
+        Ok(contents)
+    }
+
+    /// What came of an export, down to whatever could not be part of it.
+    fn say_exported(&self, contents: &Contents, path: &Path) {
+        let count = i18n::account_count(contents.entries.len());
+        ui::success(&i18n::wrote_to(&count, &ui::path(path)));
+        if let Some(names) = ops::left_out(contents) {
+            ui::warn(&names);
+        }
+    }
+
+    /// Has the email and password entered again, and sees to it that they are
+    /// the right ones.
+    fn ask_again(&self) -> Result<Credentials> {
+        let credentials = secrets::prompt_credentials(self.config.hide_email)?;
+        let path = self.vault.path();
+        if !ui::during(&i18n::checking(), || ops::opens(path, &credentials))? {
+            bail!("{}", i18n::current_password_wrong());
+        }
+        Ok(credentials)
     }
 
     pub fn export_encrypted(&mut self, path: &Path, reuse_password: bool) -> Result<()> {
         self.ensure_unlocked()?;
-        let entries = self.vault.export_entries()?;
-        if entries.is_empty() {
-            bail!("{}", i18n::vault_is_empty());
-        }
+        let contents = self.contents_for(path)?;
 
         let password = if reuse_password {
-            ui::note(&i18n::backup_uses_master_password());
-            // Confirms with the same pair that unlocks the vault; the backup
-            // is then keyed on exactly what the user already has to know.
-            let credentials = secrets::prompt_credentials(self.config.hide_email)?;
-            crate::export::password_from_credentials(&credentials)
+            ui::brief(&i18n::backup_uses_master_password());
+            // The backup is keyed on exactly what the user already has to
+            // know, and a slip of the finger here would make one that nobody
+            // can open.
+            export::password_from_credentials(&self.ask_again()?)
         } else {
-            println!("{}", i18n::choose_backup_password());
+            ui::brief(&i18n::choose_backup_password());
             secrets::prompt_new_password(&i18n::prompt_backup_password())?
         };
 
-        crate::export::write_encrypted(path, &entries, &password, self.config.kdf()?)?;
-        ui::success(&i18n::wrote_to(
-            &i18n::account_count(entries.len()),
-            &path.display().to_string(),
-        ));
+        let kdf = self.config.kdf()?;
+        ui::during(&i18n::writing_backup(), || {
+            export::write_encrypted(path, &contents.entries, &password, kdf)
+        })?;
+        self.say_exported(&contents, path);
         ui::note(&i18n::keep_backup_elsewhere());
         Ok(())
     }
 
     pub fn export_plain(&mut self, path: &Path) -> Result<()> {
         self.ensure_unlocked()?;
-        let entries = self.vault.export_entries()?;
-        if entries.is_empty() {
-            bail!("{}", i18n::vault_is_empty());
-        }
+        let contents = self.contents_for(path)?;
 
         ui::warn(&i18n::plaintext_export_warning(
-            &i18n::secret_count(entries.len()),
-            &path.display().to_string(),
+            &i18n::secret_count(contents.entries.len()),
+            &ui::path(path),
         ));
         // The word typed to confirm stays "YES" in every language: it is a
         // fixed token, and translating it would add a new way to mistype an
         // irreversible action.
-        if !secrets::confirm_typed(&i18n::plaintext_export_purpose(), "YES")? {
-            ui::note(&i18n::cancelled());
+        ui::brief(&i18n::plaintext_export_purpose());
+        if !secrets::confirm_typed("YES")? {
+            ui::tell(&i18n::cancelled());
             return Ok(());
         }
 
-        crate::export::write_plaintext(path, &entries)?;
-        ui::success(&i18n::wrote_to(
-            &i18n::account_count(entries.len()),
-            &path.display().to_string(),
-        ));
+        export::write_plaintext(path, &contents.entries)?;
+        self.say_exported(&contents, path);
         ui::warn(&i18n::delete_export_now());
         Ok(())
     }
@@ -586,12 +574,33 @@ impl App {
     pub fn restore(&mut self, path: &Path) -> Result<()> {
         self.ensure_unlocked()?;
         let password = secrets::prompt_password(&i18n::prompt_backup_password())?;
-        let entries = crate::export::read_encrypted(path, &password)?;
+        let entries = match read_backup(path, &password) {
+            Err(error) if error.is::<WrongBackupPassword>() => {
+                self.read_with_login(path, password)?.ok_or(error)?
+            }
+            result => result?,
+        };
         ui::note(&i18n::accounts_in_file(
             &i18n::account_count(entries.len()),
-            &path.display().to_string(),
+            &ui::path(path),
         ));
         self.store(&entries)
+    }
+
+    /// Tries again for a backup made with `--same-password`, which is keyed on
+    /// the email as well. `None` if the person knows of no such thing.
+    fn read_with_login(&self, path: &Path, password: SecretString) -> Result<Option<Vec<OtpAuth>>> {
+        ui::brief(&i18n::backup_may_need_email());
+        let email = match secrets::prompt_email(self.config.hide_email) {
+            // Somebody would rather stop. A script has just run out of answers.
+            Err(error) if io::stdin().is_terminal() => return Err(error),
+            answer => answer.unwrap_or_default(),
+        };
+        if email.trim().is_empty() {
+            return Ok(None);
+        }
+        let login = Credentials::new(&email, password);
+        read_backup(path, &export::password_from_credentials(&login)).map(Some)
     }
 
     pub fn change_password(&mut self) -> Result<()> {
@@ -599,24 +608,15 @@ impl App {
 
         // Re-authenticate: an unattended unlocked terminal should not be enough
         // to lock the owner out of their own vault.
-        println!("{}", ui::bold(&i18n::prompt_current_credentials()));
-        let current = secrets::prompt_credentials(self.config.hide_email)?;
-        let mut probe = crate::vault::Vault::open(self.vault.path(), None)?;
-        probe
-            .unlock(&current)
-            .or_else(|e| {
-                if e.downcast_ref::<VaultIntegrityWarning>().is_some() {
-                    Ok(())
-                } else {
-                    Err(e)
-                }
-            })
-            .with_context(i18n::current_password_wrong)?;
-        drop(probe);
+        ui::section(&i18n::prompt_current_credentials());
+        self.ask_again()?;
 
-        println!("{}", ui::bold(&i18n::prompt_new_credentials()));
+        ui::gap();
+        ui::section(&i18n::prompt_new_credentials());
         let new = secrets::prompt_new_credentials(self.config.hide_email)?;
-        self.vault.change_password(&new, self.config.kdf()?)?;
+        let kdf = self.config.kdf()?;
+        ui::during(&i18n::changing(), || self.vault.change_password(&new, kdf))?;
+        ui::gap();
         ui::success(&i18n::credentials_changed());
         ui::note(&i18n::backups_keep_own_password());
         Ok(())
@@ -626,48 +626,28 @@ impl App {
         self.ensure_unlocked()?;
         let report = self.vault.doctor()?;
 
-        println!("{}", ui::heading(&i18n::doctor_heading()));
-
-        // Labels are padded as a group rather than to a fixed width: they are
-        // several cells wider in Japanese than in English, and a hard-coded
-        // column would leave the values ragged in three of the four languages.
-        let rows: Vec<(String, String)> = vec![
-            (i18n::doctor_file(), self.vault.path().display().to_string()),
-            (i18n::doctor_accounts(), report.accounts.to_string()),
-            (
-                i18n::doctor_sqlite(),
-                if report.sqlite_integrity == "ok" {
-                    ui::green(&i18n::status_ok())
-                } else {
-                    ui::red(&report.sqlite_integrity)
-                },
-            ),
-            (
-                i18n::doctor_signature(),
-                if report.mac_ok {
-                    ui::green(&i18n::status_ok())
-                } else {
-                    ui::red(&i18n::status_mismatch())
-                },
-            ),
-            (
-                i18n::doctor_wal(),
-                if report.wal_active {
-                    ui::green(&i18n::status_active())
-                } else {
-                    ui::yellow(&i18n::status_unavailable())
-                },
-            ),
-        ];
-        let width = rows
-            .iter()
-            .map(|(label, _)| ui::width(label))
-            .max()
-            .unwrap_or(0);
-        for (label, value) in &rows {
-            let padding = " ".repeat(width.saturating_sub(ui::width(label)));
-            println!("  {label}{padding}  {value}");
-        }
+        let state = |fine: bool, good: String, bad: String| match fine {
+            true => (good, Tone::Good),
+            false => (bad, Tone::Danger),
+        };
+        let sound = report.sqlite_integrity == "ok";
+        let (sqlite, sqlite_tone) = state(sound, i18n::status_ok(), report.sqlite_integrity);
+        let (mac, mac_tone) = state(report.mac_ok, i18n::status_ok(), i18n::status_mismatch());
+        let (wal, wal_tone) = match report.wal_active {
+            true => (i18n::status_active(), Tone::Good),
+            false => (i18n::status_unavailable(), Tone::Heed),
+        };
+        ui::facts(
+            &i18n::doctor_heading(),
+            None,
+            &[
+                Fact::new(i18n::doctor_file(), ui::path(self.vault.path())),
+                Fact::new(i18n::doctor_accounts(), report.accounts.to_string()),
+                Fact::new(i18n::doctor_sqlite(), sqlite).tone(sqlite_tone),
+                Fact::new(i18n::doctor_signature(), mac).tone(mac_tone),
+                Fact::new(i18n::doctor_wal(), wal).tone(wal_tone),
+            ],
+        );
 
         if !report.mac_ok {
             ui::warn(&i18n::doctor_mac_warning());
@@ -679,133 +659,72 @@ impl App {
             ui::warn(message);
         }
         if report.damaged.is_empty() {
-            if report.is_healthy() {
-                ui::success(&i18n::all_accounts_decrypt());
-            }
+            ui::success(&i18n::all_accounts_decrypt());
         } else {
-            ui::error(&i18n::accounts_failed_to_decrypt(&i18n::account_count(
-                report.damaged.len(),
-            )));
+            let count = i18n::account_count(report.damaged.len());
+            ui::error(&i18n::accounts_failed_to_decrypt(&count));
             for name in &report.damaged {
-                println!("    {}", ui::red(name));
+                ui::item(name);
             }
             ui::note(&i18n::restore_damaged_from_backup());
         }
         Ok(())
     }
-
-    pub fn show_config(&self) -> Result<()> {
-        println!(
-            "{}",
-            ui::heading(&format!("{}", self.config_path.display()))
-        );
-        let rows: Vec<Vec<String>> = self
-            .config
-            .entries()
-            .into_iter()
-            .map(|(k, v)| vec![k.to_string(), v])
-            .collect();
-        print!(
-            "{}",
-            ui::table(&[&i18n::column_setting(), &i18n::column_value()], &rows)
-        );
-        Ok(())
-    }
-
-    pub fn set_config(&mut self, key: &str, value: &str) -> Result<()> {
-        self.config.set(key, value)?;
-        self.config.save(&self.config_path)?;
-        ui::success(&i18n::setting_saved(key, value));
-        if key == "idle_lock_seconds" || key == "kdf_profile" {
-            ui::note(&i18n::takes_effect_next_start());
-        }
-        Ok(())
-    }
 }
 
-fn prompt_number(label: &str, default: u32) -> Result<u32> {
-    let text = secrets::prompt_line(&format!("{label} [{default}]: "))?;
+/// The service and the account. Either will do, but there has to be something
+/// to find it by.
+fn ask_for_a_name() -> Result<(Option<String>, String)> {
+    let issuer = secrets::prompt_line(&i18n::prompt_issuer_example())?;
+    let label = secrets::prompt_line(&i18n::prompt_account_example())?;
+    if issuer.is_empty() && label.is_empty() {
+        bail!("{}", i18n::name_needed());
+    }
+    Ok(((!issuer.is_empty()).then_some(issuer), label))
+}
+
+/// Shows the settings, or one of them, or changes it. None of that is any of
+/// the vault's business, so nobody has to unlock it first.
+pub fn configure(
+    config: &Config,
+    path: &Path,
+    key: Option<&str>,
+    value: Option<&str>,
+) -> Result<()> {
+    let Some(key) = key else {
+        let entries = config.entries().into_iter();
+        let facts: Vec<Fact> = entries.map(|(key, now)| Fact::new(key, now)).collect();
+        let headers = [i18n::column_setting(), i18n::column_value()];
+        ui::facts(&i18n::settings_title(), Some(headers), &facts);
+        ui::note(&ui::path(path));
+        return Ok(());
+    };
+    let Some(value) = value else {
+        let now = config.get(key);
+        let now = now.with_context(|| i18n::unknown_setting(key))?;
+        ui::tell(&i18n::setting_saved(key, &now));
+        return Ok(());
+    };
+    let config = Config::change(path, key, value)?;
+    if key == "language" {
+        // So that the confirmation is in the language just chosen.
+        i18n::set_current(config.language());
+    }
+    let now = config.get(key).unwrap_or_default();
+    ui::success(&i18n::setting_saved(key, &now));
+    Ok(())
+}
+
+fn read_backup(path: &Path, password: &SecretString) -> Result<Vec<OtpAuth>> {
+    ui::during(&i18n::reading_backup(), || {
+        export::read_encrypted(path, password)
+    })
+}
+
+fn prompt_number(prompt: fn(u32) -> String, default: u32) -> Result<u32> {
+    let text = secrets::prompt_line(&prompt(default))?;
     if text.is_empty() {
         return Ok(default);
     }
     text.parse().with_context(|| i18n::not_a_number(&text))
-}
-
-fn format_name(entry: &OtpAuth) -> String {
-    match &entry.issuer {
-        Some(issuer) if entry.account.is_empty() => issuer.clone(),
-        Some(issuer) => format!("{issuer} ({})", entry.account),
-        None => entry.account.clone(),
-    }
-}
-
-pub fn describe_params(params: &OtpParams) -> String {
-    match params.kind {
-        OtpKind::Totp { period } => format!(
-            "TOTP {}d/{}s/{}",
-            params.digits,
-            period,
-            params.algorithm.as_str()
-        ),
-        OtpKind::Hotp { counter } => format!(
-            "HOTP {}d/{}/#{counter}",
-            params.digits,
-            params.algorithm.as_str()
-        ),
-    }
-}
-
-fn format_time(unix: u64) -> String {
-    if unix == 0 {
-        return i18n::none_placeholder();
-    }
-    // Enough for a "when did I set this up" glance without pulling in a date
-    // library for a single format string.
-    let days = unix / 86_400;
-    let (year, month, day) = civil_from_days(days as i64);
-    let seconds = unix % 86_400;
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
-        seconds / 3600,
-        (seconds % 3600) / 60
-    )
-}
-
-/// Howard Hinnant's days-to-calendar algorithm.
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parameters_are_described_compactly() {
-        assert_eq!(describe_params(&OtpParams::default()), "TOTP 6d/30s/SHA1");
-        assert_eq!(
-            describe_params(&OtpParams {
-                algorithm: otp::Algorithm::Sha256,
-                digits: 8,
-                kind: OtpKind::Hotp { counter: 7 },
-            }),
-            "HOTP 8d/SHA256/#7"
-        );
-    }
-
-    #[test]
-    fn timestamps_render_as_utc_dates() {
-        assert_eq!(format_time(0), "-");
-        assert_eq!(format_time(1_700_000_000), "2023-11-14 22:13 UTC");
-        assert_eq!(format_time(946_684_800), "2000-01-01 00:00 UTC");
-    }
 }
